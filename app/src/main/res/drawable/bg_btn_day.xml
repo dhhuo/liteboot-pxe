@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 日间主题主按钮：实心品牌蓝 -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android">
+    <solid android:color="#2563EB" />
+    <corners android:radius="26dp" />
+</shape>

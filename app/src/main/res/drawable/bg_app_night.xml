@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 夜间主题背景：深蓝黑渐变 -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android">
+    <gradient
+        android:angle="135"
+        android:startColor="#0B1220"
+        android:centerColor="#101B2E"
+        android:endColor="#0A1526"
+        android:type="linear" />
+</shape>

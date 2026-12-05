@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 夜间主题色板：只在「夜间主题」（night mode = yes）时生效，覆盖 values/colors.xml 里的同名颜色 -->
+<resources>
+    <color name="brand">#60A5FA</color>
+    <color name="brand_dark">#93C5FD</color>
+    <color name="on_brand">#0B1220</color>
+    <color name="bg">#0B1220</color>
+    <color name="surface">#161F31</color>
+    <color name="text_primary">#E6EDF7</color>
+    <color name="text_secondary">#93A4BD</color>
+    <color name="success">#4ADE80</color>
+    <color name="danger">#F87171</color>
+    <color name="divider">#26334A</color>
+    <color name="log_bg">#05080F</color>
+    <color name="log_fg">#6EE7A8</color>
+    <color name="log_border">#243247</color>
+    <color name="root_ok">#4ADE80</color>
+    <color name="root_no">#F87171</color>
+    <color name="root_checking">#FBBF24</color>
+    <color name="compat_ok">#4ADE80</color>
+    <color name="compat_no">#F87171</color>
+    <color name="compat_checking">#FBBF24</color>
+    <color name="tab_inactive">#7C8CA6</color>
+    <color name="value_text">#E6EDF7</color>
+    <color name="muted_bg">#131C2E</color>
+    <color name="glass_btn">#24FFFFFF</color>
+    <color name="glass_stroke">#3DFFFFFF</color>
+    <color name="glass_btn_press">#33FFFFFF</color>
+</resources>

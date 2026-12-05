@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 玻璃弹窗里的可选行：浅冷白底 + 清晰的 1dp 描边，点击有涟漪反馈 -->
+<ripple xmlns:android="http://schemas.android.com/apk/res/android"
+    android:color="#3364A6FF">
+    <item>
+        <shape>
+            <corners android:radius="14dp" />
+            <gradient
+                android:angle="270"
+                android:startColor="#F6FAFF"
+                android:endColor="#E9F1FD"
+                android:type="linear" />
+            <stroke
+                android:width="1dp"
+                android:color="#C9DAF0" />
+        </shape>
+    </item>
+</ripple>

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 轻启 LiteBoot 图标底：品牌蓝对角渐变 -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <gradient
+        android:angle="315"
+        android:endColor="#3B82F6"
+        android:startColor="#1D4ED8"
+        android:type="linear" />
+</shape>

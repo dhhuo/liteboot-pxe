@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 全屏背景：冷色渐变，给「玻璃卡片」提供可见的底层 -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android">
+    <gradient
+        android:angle="135"
+        android:startColor="#BFD9FF"
+        android:centerColor="#E9F7FF"
+        android:endColor="#BEEFE7"
+        android:type="linear" />
+</shape>

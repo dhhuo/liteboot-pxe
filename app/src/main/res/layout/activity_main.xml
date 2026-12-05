@@ -1,0 +1,1449 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:focusableInTouchMode="true"
+    android:background="?attr/psAppBg">
+
+    <!-- 顶栏：标题 + 全局服务状态徽标 -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:paddingLeft="16dp"
+        android:paddingRight="16dp"
+        android:paddingTop="14dp"
+        android:paddingBottom="14dp"
+        android:background="?attr/psBar"
+        android:elevation="2dp">
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="轻启 LiteBoot"
+                android:textStyle="bold"
+                android:textColor="@color/brand_dark"
+                android:textSize="18sp" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="轻量启动服务，轻松启动系统"
+                android:textColor="@color/text_secondary"
+                android:textSize="12sp"
+                android:layout_marginTop="1dp" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/topBadge"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="未启动"
+            android:textStyle="bold"
+            android:textSize="12sp"
+            android:textColor="@color/text_secondary"
+            android:background="?attr/psBadge"
+            android:paddingLeft="10dp"
+            android:paddingRight="10dp"
+            android:paddingTop="5dp"
+            android:paddingBottom="5dp" />
+    </LinearLayout>
+
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1">
+
+        <!-- ================= 页面 1：状态主页 ================= -->
+        <ScrollView
+            android:id="@+id/pageStatus"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:fillViewport="true">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:padding="16dp">
+
+                <!-- 服务状态卡 -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:background="?attr/psCard"
+                    android:padding="18dp">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="服务状态"
+                        android:textColor="@color/text_secondary"
+                        android:textSize="13sp" />
+
+                    <TextView
+                        android:id="@+id/statusText"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="@string/status_stopped"
+                        android:textStyle="bold"
+                        android:textColor="@color/text_primary"
+                        android:textSize="26sp"
+                        android:layout_marginTop="4dp" />
+
+                    <TextView
+                        android:id="@+id/statusHint"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="配置网卡与引导目标后启动服务"
+                        android:textColor="@color/text_secondary"
+                        android:textSize="13sp"
+                        android:layout_marginTop="6dp" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal"
+                        android:gravity="center_vertical"
+                        android:layout_marginTop="12dp">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="U盘模式"
+                            android:textColor="@color/text_secondary"
+                            android:textSize="13sp" />
+
+                        <TextView
+                            android:id="@+id/tvUsbState"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:gravity="end"
+                            android:text="未启用"
+                            android:textColor="@color/text_secondary"
+                            android:textStyle="bold"
+                            android:textSize="13sp" />
+                    </LinearLayout>
+
+                    <com.google.android.material.button.MaterialButton
+                        style="@style/GlassButton"
+                        android:id="@+id/startStopBtn"
+                        android:layout_width="match_parent"
+                        android:layout_height="52dp"
+                        android:text="@string/start"
+                        android:textSize="16sp"
+                        app:cornerRadius="26dp"
+                        android:layout_marginTop="16dp" />
+
+                    <com.google.android.material.button.MaterialButton
+                        style="@style/GlassButton"
+                        android:id="@+id/btnUsbBoot"
+                        android:layout_width="match_parent"
+                        android:layout_height="52dp"
+                        android:text="U盘模式启动"
+                        android:textSize="16sp"
+                        app:cornerRadius="26dp"
+                        android:layout_marginTop="10dp" />
+
+                    <TextView
+                        android:id="@+id/tvUsbBootHint"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text=""
+                        android:textColor="@color/text_secondary"
+                        android:textSize="11sp"
+                        android:gravity="center"
+                        android:layout_marginTop="6dp"
+                        android:visibility="gone" />
+                </LinearLayout>
+
+                <!-- 运行环境卡 -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:background="?attr/psCard"
+                    android:padding="18dp"
+                    android:layout_marginTop="12dp">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="运行环境"
+                        android:textStyle="bold"
+                        android:textColor="@color/brand_dark"
+                        android:textSize="14sp" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal"
+                        android:layout_marginTop="10dp">
+
+                        <TextView
+                            android:layout_width="76dp"
+                            android:layout_height="wrap_content"
+                            android:text="Root"
+                            android:textColor="@color/text_secondary"
+                            android:textSize="13sp" />
+
+                        <TextView
+                            android:id="@+id/rootStatusText"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="检测中…"
+                            android:textStyle="bold"
+                            android:textColor="@color/root_checking"
+                            android:textSize="13sp" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:id="@+id/tvEthCompat"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="网卡兼容性：检测中…"
+                        android:textStyle="bold"
+                        android:textSize="13sp"
+                        android:textColor="@color/compat_checking"
+                        android:lineSpacingExtra="2dp"
+                        android:layout_marginTop="8dp" />
+                </LinearLayout>
+
+                <!-- 网络卡 -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:background="?attr/psCard"
+                    android:padding="18dp"
+                    android:layout_marginTop="12dp">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="网络"
+                        android:textStyle="bold"
+                        android:textColor="@color/brand_dark"
+                        android:textSize="14sp" />
+
+                    <LinearLayout style="@style/InfoRow">
+                        <TextView style="@style/InfoLabel" android:text="网卡" />
+                        <TextView android:id="@+id/homeIface" style="@style/InfoValue" android:text="-" />
+                    </LinearLayout>
+                    <LinearLayout style="@style/InfoRow">
+                        <TextView style="@style/InfoLabel" android:text="本机 IP" />
+                        <TextView android:id="@+id/homeIp" style="@style/InfoValue" android:text="-" />
+                    </LinearLayout>
+                    <LinearLayout style="@style/InfoRow">
+                        <TextView style="@style/InfoLabel" android:text="子网掩码" />
+                        <TextView android:id="@+id/homeMask" style="@style/InfoValue" android:text="-" />
+                    </LinearLayout>
+                    <LinearLayout style="@style/InfoRow">
+                        <TextView style="@style/InfoLabel" android:text="DHCP 范围" />
+                        <TextView android:id="@+id/homeRange" style="@style/InfoValue" android:text="-" />
+                    </LinearLayout>
+                    <LinearLayout style="@style/InfoRow">
+                        <TextView style="@style/InfoLabel" android:text="HTTP 端口" />
+                        <TextView android:id="@+id/homePort" style="@style/InfoValue" android:text="-" />
+                    </LinearLayout>
+                    <LinearLayout
+                        style="@style/InfoRow"
+                        android:id="@+id/rowClients"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:background="?attr/selectableItemBackground">
+                        <TextView style="@style/InfoLabel" android:text="客户端" />
+                        <TextView android:id="@+id/tvSessions" style="@style/InfoValue" android:text="无" />
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="›"
+                            android:textColor="@color/brand_dark"
+                            android:textSize="16sp"
+                            android:layout_marginStart="4dp" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <!-- 引导卡 -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:background="?attr/psCard"
+                    android:padding="18dp"
+                    android:layout_marginTop="12dp">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="引导"
+                        android:textStyle="bold"
+                        android:textColor="@color/brand_dark"
+                        android:textSize="14sp" />
+
+                    <LinearLayout style="@style/InfoRow">
+                        <TextView style="@style/InfoLabel" android:text="目标机模式" />
+                        <TextView android:id="@+id/homeArch" style="@style/InfoValue" android:text="-" />
+                    </LinearLayout>
+                    <LinearLayout style="@style/InfoRow">
+                        <TextView style="@style/InfoLabel" android:text="引导入口" />
+                        <TextView android:id="@+id/homeBoot" style="@style/InfoValue" android:text="-" />
+                    </LinearLayout>
+                    <LinearLayout style="@style/InfoRow">
+                        <TextView style="@style/InfoLabel" android:text="开机菜单" />
+                        <TextView android:id="@+id/homeMenu" style="@style/InfoValue" android:text="-" />
+                    </LinearLayout>
+                    <LinearLayout style="@style/InfoRow">
+                        <TextView style="@style/InfoLabel" android:text="Windows PE" />
+                        <TextView android:id="@+id/homeWin" style="@style/InfoValue" android:text="-" />
+                    </LinearLayout>
+                </LinearLayout>
+
+            </LinearLayout>
+        </ScrollView>
+
+        <!-- ================= 页面 2：启动 / 镜像 ================= -->
+        <ScrollView
+            android:id="@+id/pageBoot"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:visibility="gone"
+            android:fillViewport="true">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:padding="16dp">
+
+                <TextView
+                    style="@style/SectionTitle"
+                    android:text="网络配置（有线网卡）" />
+
+                <EditText
+                    android:id="@+id/ifaceInput"
+                    style="@style/Field"
+                    android:hint="@string/iface_hint"
+                    android:inputType="text" />
+                <EditText
+                    android:id="@+id/ipInput"
+                    style="@style/Field"
+                    android:hint="@string/ip_hint"
+                    android:inputType="text" />
+                <EditText
+                    android:id="@+id/netmaskInput"
+                    style="@style/Field"
+                    android:hint="@string/netmask_hint"
+                    android:inputType="text" />
+                <EditText
+                    android:id="@+id/rangeInput"
+                    style="@style/Field"
+                    android:hint="@string/range_hint"
+                    android:inputType="text" />
+                <EditText
+                    android:id="@+id/gatewayInput"
+                    style="@style/Field"
+                    android:hint="@string/gateway_hint"
+                    android:inputType="text" />
+                <EditText
+                    android:id="@+id/httpPortInput"
+                    style="@style/Field"
+                    android:hint="@string/http_port_hint"
+                    android:inputType="number" />
+                <EditText
+                    android:id="@+id/macWhitelistInput"
+                    style="@style/Field"
+                    android:hint="MAC 白名单（留空=全部放行）"
+                    android:inputType="text" />
+
+                <TextView
+                    style="@style/SectionTitle"
+                    android:layout_marginTop="16dp"
+                    android:text="目标机固件（引导模式）" />
+
+                <RadioGroup
+                    android:id="@+id/bootModeGroup"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical">
+                    <RadioButton
+                        android:id="@+id/radioBios"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="@string/boot_bios" />
+                    <RadioButton
+                        android:id="@+id/radioUefi"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="@string/boot_uefi" />
+                </RadioGroup>
+
+                <TextView
+                    style="@style/SectionTitle"
+                    android:layout_marginTop="16dp"
+                    android:text="引导类型" />
+
+                <RadioGroup
+                    android:id="@+id/bootTypeGroup"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical">
+                    <RadioButton
+                        android:id="@+id/radioIso"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="@string/type_iso" />
+                    <RadioButton
+                        android:id="@+id/radioImg"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="@string/type_img" />
+                    <RadioButton
+                        android:id="@+id/radioKernel"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="@string/type_kernel" />
+                    <RadioButton
+                        android:id="@+id/radioIpxe"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="@string/type_ipxe" />
+                </RadioGroup>
+
+                <TextView
+                    style="@style/SectionTitle"
+                    android:layout_marginTop="16dp"
+                    android:text="引导菜单" />
+
+                <androidx.appcompat.widget.SwitchCompat
+                    android:id="@+id/switchMenu"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:checked="true"
+                    android:text="启用开机菜单（Windows / ISO / 工具 / iPXE Shell）" />
+
+                <EditText
+                    android:id="@+id/menuTimeoutInput"
+                    style="@style/Field"
+                    android:layout_marginTop="8dp"
+                    android:hint="菜单自动引导超时（毫秒，默认 15000）"
+                    android:inputType="number" />
+
+                <TextView
+                    style="@style/SectionTitle"
+                    android:layout_marginTop="16dp"
+                    android:text="镜像 / 启动文件" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:layout_marginTop="8dp">
+
+                    <TextView
+                        android:id="@+id/imagePickRow"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:background="?attr/psField"
+                        android:padding="12dp"
+                        android:textSize="14sp"
+                        android:textColor="@color/text_primary"
+                        android:singleLine="true"
+                        android:ellipsize="middle"
+                        android:text="未选择镜像 · 点这里从镜像库选"
+                        android:clickable="true"
+                        android:focusable="true" />
+
+                    <EditText
+                        android:id="@+id/imagePathInput"
+                        style="@style/Field"
+                        android:hint="@string/image_path"
+                        android:inputType="text"
+                        android:visibility="gone" />
+                </LinearLayout>
+
+                <TextView
+                    android:id="@+id/imageSummary"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:textSize="12sp"
+                    android:textColor="@color/tab_inactive"
+                    android:text="尚未选择镜像" />
+
+                <EditText
+                    android:id="@+id/kernelInput"
+                    style="@style/Field"
+                    android:hint="@string/kernel_path"
+                    android:inputType="text" />
+                <EditText
+                    android:id="@+id/initrdInput"
+                    style="@style/Field"
+                    android:hint="@string/initrd_path"
+                    android:inputType="text" />
+                <EditText
+                    android:id="@+id/bootArgsInput"
+                    style="@style/Field"
+                    android:hint="@string/boot_args"
+                    android:inputType="text" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical">
+                    <EditText
+                        android:id="@+id/scriptInput"
+                        style="@style/FieldInline"
+                        android:hint="@string/script_path"
+                        android:inputType="text" />
+                    <com.google.android.material.button.MaterialButton
+                        style="@style/GlassButton"
+                        android:id="@+id/scriptPickBtn"
+                        android:layout_width="wrap_content"
+                        android:layout_height="44dp"
+                        android:layout_marginLeft="8dp"
+                        android:minWidth="0dp"
+                        android:paddingLeft="18dp"
+                        android:paddingRight="18dp"
+                        android:text="@string/pick" />
+                </LinearLayout>
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="Windows 安装：把 ISO 里的 sources\\boot.wim 放到 /storage/emulated/0/Download/winboot/ 即可，BCD 与 boot.sdi 由 wimboot 自动合成，不需要额外放。"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="12sp"
+                    android:lineSpacingExtra="2dp"
+                    android:layout_marginTop="6dp" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="工具与诊断：/storage/emulated/0/Download/pxetools/&lt;子目录&gt;/entry.ipxe，每个子目录会成为菜单里的一项。"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="12sp"
+                    android:lineSpacingExtra="2dp"
+                    android:layout_marginTop="6dp" />
+            </LinearLayout>
+        </ScrollView>
+
+<!-- ================= 页面 5：设置 ================= -->
+        <ScrollView
+            android:id="@+id/pageSettings"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:visibility="gone"
+            android:fillViewport="true">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:padding="16dp">
+
+                <!-- 外观卡 -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:background="?attr/psCard"
+                    android:padding="18dp">
+
+                    <TextView
+                        style="@style/SectionTitle"
+                        android:text="外观" />
+
+                    <LinearLayout
+                        android:id="@+id/rowTheme"
+                        style="@style/SettingRow">
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="主题"
+                                android:textColor="@color/text_primary"
+                                android:textSize="15sp" />
+
+                            <TextView
+                                android:id="@+id/valTheme"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="玻璃质感"
+                                android:textColor="@color/text_secondary"
+                                android:textSize="12sp"
+                                android:layout_marginTop="2dp" />
+                        </LinearLayout>
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="›"
+                            android:textColor="@color/text_secondary"
+                            android:textSize="20sp" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <!-- 诊断卡 -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:background="?attr/psCard"
+                    android:padding="18dp"
+                    android:layout_marginTop="12dp">
+
+                    <TextView
+                        style="@style/SectionTitle"
+                        android:text="诊断" />
+
+
+                    <LinearLayout
+                        android:id="@+id/rowLog"
+                        style="@style/SettingRow">
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="@string/settings_log"
+                                android:textColor="@color/text_primary"
+                                android:textSize="15sp" />
+
+                            <TextView
+                                android:id="@+id/valLog"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="查看运行日志"
+                                android:textColor="@color/text_secondary"
+                                android:textSize="12sp"
+                                android:layout_marginTop="2dp" />
+                        </LinearLayout>
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="›"
+                            android:textColor="@color/text_secondary"
+                            android:textSize="20sp" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <!-- Root 检测卡 -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:background="?attr/psCard"
+                    android:padding="18dp"
+                    android:layout_marginTop="12dp">
+
+                    <TextView
+                        style="@style/SectionTitle"
+                        android:text="运行环境" />
+
+                    <TextView
+                        android:id="@+id/rootStatusSetting"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="Root：检测中…"
+                        android:textStyle="bold"
+                        android:textSize="13sp"
+                        android:textColor="@color/root_checking" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:text="DHCP 67 / TFTP 69 需要 root 进程才能绕开系统对 UDP 广播的限制。"
+                        android:textColor="@color/text_secondary"
+                        android:textSize="11sp" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnRootCheck"
+                        style="@style/GlassButtonOutlined"
+                        android:layout_width="match_parent"
+                        android:layout_height="40dp"
+                        android:layout_marginTop="12dp"
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp"
+                        android:text="重新检测 Root 权限"
+                        android:textSize="13sp"
+                        app:cornerRadius="20dp" />
+                </LinearLayout>
+
+                <!-- 有线网卡卡（支持双网卡） -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:background="?attr/psCard"
+                    android:padding="18dp"
+                    android:layout_marginTop="12dp">
+
+                    <TextView
+                        style="@style/SectionTitle"
+                        android:text="有线网卡" />
+
+                    <TextView
+                        android:id="@+id/tvNicSummary"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="正在检测…"
+                        android:textColor="@color/text_secondary"
+                        android:textSize="12sp" />
+
+                    <LinearLayout
+                        android:id="@+id/nicList"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnNicRefresh"
+                        style="@style/GlassButtonOutlined"
+                        android:layout_width="match_parent"
+                        android:layout_height="40dp"
+                        android:layout_marginTop="12dp"
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp"
+                        android:text="重新检测网卡"
+                        android:textSize="13sp"
+                        app:cornerRadius="20dp" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:text="点一张网卡设为 PXE 出口：DHCP / TFTP / HTTP 只在这张卡上服务，其它网卡可以继续上网。多张都可用时会让你选。"
+                        android:textColor="@color/text_secondary"
+                        android:textSize="11sp" />
+                </LinearLayout>
+                <!-- 网卡支持卡 -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:background="?attr/psCard"
+                    android:padding="18dp"
+                    android:layout_marginTop="12dp">
+
+                    <TextView
+                        style="@style/SectionTitle"
+                        android:text="网卡支持" />
+
+                    <LinearLayout
+                        android:id="@+id/rowNic"
+                        style="@style/SettingRow">
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="支持的 USB 网卡"
+                                android:textColor="@color/text_primary"
+                                android:textSize="15sp" />
+
+                            <TextView
+                                android:id="@+id/valNic"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="RTL8152 / AX88179 等 6 类芯片"
+                                android:textColor="@color/text_secondary"
+                                android:textSize="12sp"
+                                android:layout_marginTop="2dp" />
+                        </LinearLayout>
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="›"
+                            android:textColor="@color/text_secondary"
+                            android:textSize="20sp" />
+                    </LinearLayout>
+                </LinearLayout>
+                <!-- 关于卡 -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:background="?attr/psCard"
+                    android:padding="18dp"
+                    android:layout_marginTop="12dp">
+
+                    <TextView
+                        style="@style/SectionTitle"
+                        android:text="关于" />
+
+                    <LinearLayout
+                        android:id="@+id/rowAbout"
+                        style="@style/SettingRow">
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="@string/settings_about"
+                                android:textColor="@color/text_primary"
+                                android:textSize="15sp" />
+
+                            <TextView
+                                android:id="@+id/valAbout"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="版本信息与说明"
+                                android:textColor="@color/text_secondary"
+                                android:textSize="12sp"
+                                android:layout_marginTop="2dp" />
+                        </LinearLayout>
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="›"
+                            android:textColor="@color/text_secondary"
+                            android:textSize="20sp" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="轻启 LiteBoot · 手机即 PXE 服务器"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="11sp"
+                    android:gravity="center"
+                    android:layout_marginTop="18dp"
+                    android:layout_marginBottom="8dp" />
+            </LinearLayout>
+        </ScrollView>
+
+        <!-- ================= 运行日志（从设置页点进来） ================= -->
+        <LinearLayout
+            android:id="@+id/logPanel"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:orientation="vertical"
+            android:visibility="gone"
+            android:background="?attr/psAppBg"
+            android:padding="12dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:layout_marginBottom="8dp">
+
+                <com.google.android.material.button.MaterialButton
+                    style="@style/OutlinedTextBtn"
+                    android:layout_height="36dp"
+                    android:minWidth="0dp"
+                    android:paddingStart="10dp"
+                    android:paddingEnd="10dp"
+                    android:insetTop="0dp"
+                    android:insetBottom="0dp"
+                    android:textSize="12sp"
+                    android:id="@+id/logBackBtn"
+                    android:text="@string/back" />
+
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="@string/log_title"
+                    android:textStyle="bold"
+                    android:textColor="@color/text_primary"
+                    android:textSize="14sp"
+                    android:maxLines="1"
+                    android:ellipsize="end"
+                    android:gravity="center" />
+
+                <com.google.android.material.button.MaterialButton
+                    style="@style/OutlinedTextBtn"
+                    android:layout_height="36dp"
+                    android:minWidth="0dp"
+                    android:paddingStart="10dp"
+                    android:paddingEnd="10dp"
+                    android:insetTop="0dp"
+                    android:insetBottom="0dp"
+                    android:textSize="12sp"
+                    android:layout_marginStart="4dp"
+                    android:id="@+id/copyLogBtn"
+                    android:text="复制" />
+
+                <com.google.android.material.button.MaterialButton
+                    style="@style/OutlinedTextBtn"
+                    android:layout_height="36dp"
+                    android:minWidth="0dp"
+                    android:paddingStart="10dp"
+                    android:paddingEnd="10dp"
+                    android:insetTop="0dp"
+                    android:insetBottom="0dp"
+                    android:textSize="12sp"
+                    android:layout_marginStart="4dp"
+                    android:id="@+id/exportLogBtn"
+                    android:text="导出" />
+
+                <com.google.android.material.button.MaterialButton
+                    style="@style/OutlinedTextBtn"
+                    android:layout_height="36dp"
+                    android:minWidth="0dp"
+                    android:paddingStart="10dp"
+                    android:paddingEnd="10dp"
+                    android:insetTop="0dp"
+                    android:insetBottom="0dp"
+                    android:textSize="12sp"
+                    android:layout_marginStart="4dp"
+                    android:id="@+id/clearLogBtn"
+                    android:text="@string/clear_log" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/logView"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:background="?attr/psLog"
+                android:textColor="@color/log_fg"
+                android:fontFamily="monospace"
+                android:textSize="12sp"
+                android:lineSpacingExtra="2dp"
+                android:padding="10dp"
+                android:scrollbars="vertical"
+                android:textIsSelectable="true" />
+        </LinearLayout>
+        <!-- ================= 已连接客户端（独立页，从状态页进入） ================= -->
+        <LinearLayout
+            android:id="@+id/clientPanel"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:orientation="vertical"
+            android:visibility="gone"
+            android:background="?attr/psAppBg"
+            android:padding="12dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:layout_marginBottom="8dp">
+
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="客户端"
+                    android:textStyle="bold"
+                    android:textColor="@color/text_primary"
+                    android:textSize="16sp"
+                    android:paddingStart="4dp" />
+
+                <com.google.android.material.button.MaterialButton
+                    style="@style/OutlinedTextBtn"
+                    android:layout_height="34dp"
+                    android:minWidth="0dp"
+                    android:paddingStart="12dp"
+                    android:paddingEnd="12dp"
+                    android:insetTop="0dp"
+                    android:insetBottom="0dp"
+                    android:textSize="12sp"
+                    android:id="@+id/clientClearBtn"
+                    android:text="清空" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/clientSummary"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="还没有客户端连上来"
+                android:textColor="@color/text_secondary"
+                android:textSize="12sp"
+                android:paddingStart="4dp"
+                android:paddingEnd="4dp"
+                android:paddingBottom="10dp" />
+
+            <ScrollView
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:fillViewport="true">
+
+                <LinearLayout
+                    android:id="@+id/clientList"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical" />
+            </ScrollView>
+        </LinearLayout>
+<!-- ================= 页面 5：镜像管理 ================= -->
+        <ScrollView
+            android:id="@+id/pageImages"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:visibility="gone"
+            android:fillViewport="true">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:padding="16dp">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:background="?attr/psCard"
+                    android:padding="18dp">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="镜像管理"
+                        android:textStyle="bold"
+                        android:textColor="@color/brand_dark"
+                        android:textSize="15sp" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="导入会把文件移动到 App 内部空间（复制校验后删除原文件，只占一份）。PXE 与 U盘 两个页面都从下面这份列表里选。"
+                        android:textColor="@color/text_secondary"
+                        android:textSize="13sp"
+                        android:lineSpacingExtra="2dp"
+                        android:layout_marginTop="6dp" />
+
+                    <com.google.android.material.button.MaterialButton
+                        style="@style/GlassButton"
+                        android:id="@+id/imageImportBtn"
+                        android:layout_width="match_parent"
+                        android:layout_height="48dp"
+                        android:text="导入镜像"
+                        android:textSize="14sp"
+                        android:layout_marginTop="14dp"
+                        app:cornerRadius="24dp" />
+
+                    <TextView
+                        android:id="@+id/imageStoreHint"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text=""
+                        android:textColor="@color/tab_inactive"
+                        android:textSize="12sp"
+                        android:layout_marginTop="8dp" />
+                </LinearLayout>
+
+                <TextView
+                    android:id="@+id/imageEmpty"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="还没有导入镜像。点上面的「导入镜像」，选一个 .iso / .img 文件（导入后原文件会被移走）。"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="13sp"
+                    android:lineSpacingExtra="3dp"
+                    android:padding="18dp"
+                    android:visibility="gone" />
+
+                <LinearLayout
+                    android:id="@+id/imageList"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:layout_marginTop="12dp" />
+            </LinearLayout>
+        </ScrollView>
+
+        <!-- ================= 页面 4：U盘模式 ================= -->
+        <ScrollView
+            android:id="@+id/pageUsb"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:visibility="gone"
+            android:fillViewport="true">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:padding="16dp">
+
+                <!-- U盘镜像卡 -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:background="?attr/psCard"
+                    android:padding="18dp">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="U盘镜像"
+                        android:textStyle="bold"
+                        android:textColor="@color/brand_dark"
+                        android:textSize="15sp" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text=".iso 按只读光驱挂载，.img / .raw / 定长 .vhd 按只读磁盘（U盘）挂载（与 PXE 页的镜像互不影响）"
+                        android:textColor="@color/text_secondary"
+                        android:textSize="13sp"
+                        android:layout_marginTop="6dp" />
+
+                    <TextView
+                        android:id="@+id/usbPickRow"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:background="?attr/psField"
+                        android:padding="12dp"
+                        android:textSize="14sp"
+                        android:textColor="@color/text_primary"
+                        android:singleLine="true"
+                        android:ellipsize="middle"
+                        android:text="未选择镜像 · 点这里从镜像库选"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:layout_marginTop="12dp" />
+
+                    <EditText
+                        android:id="@+id/usbImageInput"
+                        style="@style/Field"
+                        android:hint="镜像路径（.iso）"
+                        android:inputType="text"
+                        android:visibility="gone" />
+                </LinearLayout>
+
+                <!-- U盘状态卡 -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:background="?attr/psCard"
+                    android:padding="18dp"
+                    android:layout_marginTop="12dp">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="U盘状态"
+                        android:textStyle="bold"
+                        android:textColor="@color/brand_dark"
+                        android:textSize="15sp" />
+
+                    <TextView
+                        android:id="@+id/usbStatus"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="未启用"
+                        android:textColor="@color/text_primary"
+                        android:textSize="15sp"
+                        android:textStyle="bold"
+                        android:layout_marginTop="8dp" />
+
+                    <TextView
+                        android:id="@+id/usbHint"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="用数据线把手机连到电脑，开机时在启动菜单里选这台设备"
+                        android:textColor="@color/text_secondary"
+                        android:textSize="13sp"
+                        android:layout_marginTop="6dp" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal"
+                        android:layout_marginTop="14dp">
+
+                        <com.google.android.material.button.MaterialButton
+                            style="@style/GlassButton"
+                            android:id="@+id/usbOnBtn"
+                            android:layout_width="0dp"
+                            android:layout_height="48dp"
+                            android:layout_weight="1"
+                            android:text="启用 U盘"
+                            android:textSize="14sp"
+                            app:cornerRadius="24dp" />
+
+                        <com.google.android.material.button.MaterialButton
+                            style="@style/GlassButton"
+                            android:id="@+id/usbOffBtn"
+                            android:layout_width="0dp"
+                            android:layout_height="48dp"
+                            android:layout_weight="1"
+                            android:text="停止"
+                            android:textSize="14sp"
+                            android:layout_marginStart="10dp"
+                            app:cornerRadius="24dp" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <!-- 说明卡 -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:background="?attr/psCard"
+                    android:padding="18dp"
+                    android:layout_marginTop="12dp">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="说明"
+                        android:textStyle="bold"
+                        android:textColor="@color/brand_dark"
+                        android:textSize="15sp" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="1. 启用后手机会以只读光驱 / U盘 的形式出现在电脑上，电脑上不要格式化它。\n2. 该模式与 adb 共存，启用期间 USB 调试照常可用；但会占用手机 USB 口，不能同时插 USB 有线网卡做 PXE。\n3. 光盘模式内核最多只认 2.36GB，更大的 ISO 请改走 PXE + wimboot。\n4. 电脑首次见到它可能提示安装驱动，正常现象；用完请先点「停止」再拔线。"
+                        android:textColor="@color/text_secondary"
+                        android:textSize="13sp"
+                        android:lineSpacingExtra="3dp"
+                        android:layout_marginTop="8dp" />
+                </LinearLayout>
+            </LinearLayout>
+        </ScrollView>
+    </FrameLayout>
+
+<!-- 底部标签栏：悬浮玻璃胶囊 -->
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:paddingLeft="14dp"
+        android:paddingRight="14dp"
+        android:paddingTop="2dp"
+        android:paddingBottom="10dp">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="66dp"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:background="?attr/psTabBar"
+            android:elevation="12dp"
+            android:paddingLeft="6dp"
+            android:paddingRight="6dp">
+
+            <LinearLayout
+                android:id="@+id/tabStatus"
+                android:layout_width="0dp"
+                android:layout_height="54dp"
+                android:layout_weight="1"
+                android:layout_marginLeft="2dp"
+                android:layout_marginRight="2dp"
+                android:orientation="vertical"
+                android:gravity="center"
+                android:clickable="true"
+                android:focusable="true">
+
+                <ImageView
+                    android:id="@+id/icStatus"
+                    android:layout_width="22dp"
+                    android:layout_height="22dp"
+                    android:src="@drawable/ic_tab_status"
+                    android:contentDescription="状态" />
+
+                <TextView
+                    android:id="@+id/lbStatus"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="状态"
+                    android:textSize="10sp"
+                    android:maxLines="1"
+                    android:textColor="@color/tab_inactive"
+                    android:layout_marginTop="3dp" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/tabBoot"
+                android:layout_width="0dp"
+                android:layout_height="54dp"
+                android:layout_weight="1.2"
+                android:layout_marginLeft="2dp"
+                android:layout_marginRight="2dp"
+                android:orientation="vertical"
+                android:gravity="center"
+                android:clickable="true"
+                android:focusable="true">
+
+                <ImageView
+                    android:id="@+id/icBoot"
+                    android:layout_width="22dp"
+                    android:layout_height="22dp"
+                    android:src="@drawable/ic_tab_boot"
+                    android:contentDescription="PXE 启动" />
+
+                <TextView
+                    android:id="@+id/lbBoot"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="PXE 启动"
+                    android:textSize="10sp"
+                    android:maxLines="1"
+                    android:singleLine="true"
+                    android:textColor="@color/tab_inactive"
+                    android:layout_marginTop="3dp" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/tabImages"
+                android:layout_width="0dp"
+                android:layout_height="54dp"
+                android:layout_weight="1"
+                android:layout_marginLeft="2dp"
+                android:layout_marginRight="2dp"
+                android:orientation="vertical"
+                android:gravity="center"
+                android:clickable="true"
+                android:focusable="true">
+
+                <ImageView
+                    android:id="@+id/icImages"
+                    android:layout_width="22dp"
+                    android:layout_height="22dp"
+                    android:src="@drawable/ic_tab_images"
+                    android:contentDescription="镜像" />
+
+                <TextView
+                    android:id="@+id/lbImages"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="镜像"
+                    android:textSize="10sp"
+                    android:maxLines="1"
+                    android:textColor="@color/tab_inactive"
+                    android:layout_marginTop="3dp" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/tabClients"
+                android:layout_width="0dp"
+                android:layout_height="54dp"
+                android:layout_weight="1"
+                android:layout_marginLeft="2dp"
+                android:layout_marginRight="2dp"
+                android:orientation="vertical"
+                android:gravity="center"
+                android:clickable="true"
+                android:focusable="true">
+
+                <ImageView
+                    android:id="@+id/icClients"
+                    android:layout_width="22dp"
+                    android:layout_height="22dp"
+                    android:src="@drawable/ic_tab_clients"
+                    android:contentDescription="客户端" />
+
+                <TextView
+                    android:id="@+id/lbClients"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="客户端"
+                    android:textSize="10sp"
+                    android:maxLines="1"
+                    android:textColor="@color/tab_inactive"
+                    android:layout_marginTop="3dp" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/tabUsb"
+                android:layout_width="0dp"
+                android:layout_height="54dp"
+                android:layout_weight="1"
+                android:layout_marginLeft="2dp"
+                android:layout_marginRight="2dp"
+                android:orientation="vertical"
+                android:gravity="center"
+                android:clickable="true"
+                android:focusable="true">
+
+                <ImageView
+                    android:id="@+id/icUsb"
+                    android:layout_width="22dp"
+                    android:layout_height="22dp"
+                    android:src="@drawable/ic_tab_usb"
+                    android:contentDescription="U盘" />
+
+                <TextView
+                    android:id="@+id/lbUsb"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="U盘"
+                    android:textSize="10sp"
+                    android:maxLines="1"
+                    android:textColor="@color/tab_inactive"
+                    android:layout_marginTop="3dp" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/tabSettings"
+                android:layout_width="0dp"
+                android:layout_height="54dp"
+                android:layout_weight="1"
+                android:layout_marginLeft="2dp"
+                android:layout_marginRight="2dp"
+                android:orientation="vertical"
+                android:gravity="center"
+                android:clickable="true"
+                android:focusable="true">
+
+                <ImageView
+                    android:id="@+id/icSettings"
+                    android:layout_width="22dp"
+                    android:layout_height="22dp"
+                    android:src="@drawable/ic_tab_settings"
+                    android:contentDescription="设置" />
+
+                <TextView
+                    android:id="@+id/lbSettings"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="设置"
+                    android:textSize="10sp"
+                    android:maxLines="1"
+                    android:textColor="@color/tab_inactive"
+                    android:layout_marginTop="3dp" />
+            </LinearLayout>
+        </LinearLayout>
+    </FrameLayout>
+</LinearLayout>

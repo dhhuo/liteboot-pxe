@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 主题皮肤属性：三套主题（玻璃 / 日间 / 夜间）各给一份 drawable，布局与样式只引用属性 -->
+    <attr name="psAppBg" format="reference" />
+    <attr name="psCard" format="reference" />
+    <attr name="psField" format="reference" />
+    <attr name="psBadge" format="reference" />
+    <attr name="psBar" format="reference" />
+    <attr name="psTabBar" format="reference" />
+    <attr name="psTabPill" format="reference" />
+    <attr name="psBtn" format="reference" />
+    <attr name="psBtnOutlined" format="reference" />
+    <attr name="psLog" format="reference" />
+    <attr name="psBtnText" format="color" />
+</resources>

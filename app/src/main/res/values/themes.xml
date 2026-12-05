@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 默认主题：玻璃质感（原来这套） -->
+    <style name="Theme.PxePhone" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="colorPrimary">@color/brand</item>
+        <item name="colorOnPrimary">#FFFFFF</item>
+        <item name="colorSurface">@color/surface</item>
+        <item name="android:statusBarColor">@color/brand_dark</item>
+        <item name="android:navigationBarColor">@color/bg</item>
+
+        <item name="psAppBg">@drawable/bg_glass_app</item>
+        <item name="psCard">@drawable/bg_card</item>
+        <item name="psField">@drawable/bg_field</item>
+        <item name="psBadge">@drawable/bg_badge</item>
+        <item name="psBar">@drawable/bg_glass_bar</item>
+        <item name="psTabBar">@drawable/bg_tab_bar</item>
+        <item name="psTabPill">@drawable/bg_tab_pill</item>
+        <item name="psBtn">@drawable/bg_btn_glass</item>
+        <item name="psBtnOutlined">@drawable/bg_btn_glass_outlined</item>
+        <item name="psLog">@drawable/bg_log</item>
+        <item name="psBtnText">@color/brand_dark</item>
+    </style>
+
+    <!-- 日间主题：纯白扁平，去掉玻璃半透明与渐变背景 -->
+    <style name="Theme.PxePhone.Day" parent="Theme.PxePhone">
+        <item name="psAppBg">@drawable/bg_app_flat</item>
+        <item name="psCard">@drawable/bg_card_flat</item>
+        <item name="psField">@drawable/bg_field_flat</item>
+        <item name="psBadge">@drawable/bg_badge_flat</item>
+        <item name="psBar">@drawable/bg_bar_flat</item>
+        <item name="psTabBar">@drawable/bg_tab_bar_flat</item>
+        <item name="psTabPill">@drawable/bg_tab_pill</item>
+        <item name="psBtn">@drawable/bg_btn_day</item>
+        <item name="psBtnOutlined">@drawable/bg_btn_day_outlined</item>
+        <item name="psBtnText">@color/on_brand</item>
+    </style>
+
+    <!-- 夜间主题：深色底 + 低亮卡片，文字色由 values-night/colors.xml 提供 -->
+    <style name="Theme.PxePhone.Night" parent="Theme.PxePhone">
+        <item name="android:statusBarColor">#0B1220</item>
+        <item name="android:navigationBarColor">#0B1220</item>
+        <item name="psAppBg">@drawable/bg_app_night</item>
+        <item name="psCard">@drawable/bg_card_night</item>
+        <item name="psField">@drawable/bg_field_night</item>
+        <item name="psBadge">@drawable/bg_badge_night</item>
+        <item name="psBar">@drawable/bg_bar_night</item>
+        <item name="psTabBar">@drawable/bg_tab_bar_night</item>
+        <item name="psTabPill">@drawable/bg_tab_pill_night</item>
+        <item name="psBtn">@drawable/bg_btn_night</item>
+        <item name="psBtnOutlined">@drawable/bg_btn_night_outlined</item>
+        <item name="psBtnText">#FFFFFF</item>
+    </style>
+
+    <!-- 设置页菜单行（主题 / 日志 / 关于 共用） -->
+    <style name="SettingRow">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:orientation">horizontal</item>
+        <item name="android:gravity">center_vertical</item>
+        <item name="android:paddingTop">14dp</item>
+        <item name="android:paddingBottom">14dp</item>
+        <item name="android:background">?attr/selectableItemBackground</item>
+        <item name="android:clickable">true</item>
+        <item name="android:focusable">true</item>
+    </style>
+</resources>

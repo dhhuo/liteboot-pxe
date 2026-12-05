@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 玻璃按钮：顶部高光的冷调半透明渐变 + 亮描边 + 底部投影 -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- 底部投影 -->
+    <item android:top="2dp">
+        <shape android:shape="rectangle">
+            <corners android:radius="26dp" />
+            <solid android:color="#2E9DBBD6" />
+        </shape>
+    </item>
+    <!-- 玻璃主体 -->
+    <item android:top="1dp" android:bottom="2dp">
+        <shape android:shape="rectangle">
+            <corners android:radius="25dp" />
+            <gradient
+                android:angle="270"
+                android:startColor="#F2FFFFFF"
+                android:centerColor="#E0F4FDFF"
+                android:centerY="0.30"
+                android:endColor="#B0E0F2FF" />
+            <stroke
+                android:width="1dp"
+                android:color="#F2FFFFFF" />
+        </shape>
+    </item>
+</layer-list>

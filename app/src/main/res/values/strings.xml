@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">轻启</string>
+
+    <string name="status_stopped">服务未启动</string>
+    <string name="status_starting">正在启动…</string>
+    <string name="status_running">运行中</string>
+    <string name="status_stopping">正在停止…</string>
+    <string name="status_error">错误</string>
+
+    <string name="start">PXE 启动</string>
+    <string name="stop">停止 PXE</string>
+
+    <string name="iface_hint">网卡接口（如 eth0）</string>
+    <string name="ip_hint">本机 IP（如 192.168.66.1）</string>
+    <string name="netmask_hint">子网掩码</string>
+    <string name="range_hint">DHCP 地址范围（如 192.168.66.100-192.168.66.200）</string>
+    <string name="gateway_hint">网关（一般=本机IP）</string>
+    <string name="http_port_hint">HTTP 端口（如 8080）</string>
+
+    <string name="boot_bios">BIOS 引导 (ipxe.pxe)</string>
+    <string name="boot_uefi">UEFI 引导 (ipxe.efi)</string>
+
+    <string name="type_iso">ISO 直启（sanboot）</string>
+    <string name="type_img">虚拟磁盘直启（IMG / RAW / 定长 VHD）</string>
+    <string name="type_kernel">内核 + initrd 直启</string>
+    <string name="type_ipxe">自定义 iPXE 脚本</string>
+
+    <string name="image_path">镜像文件路径（ISO 或内核镜像）</string>
+    <string name="kernel_path">内核路径（如 vmlinuz）</string>
+    <string name="initrd_path">initrd 路径</string>
+    <string name="script_path">iPXE 脚本路径</string>
+    <string name="pick">选择</string>
+    <string name="image_lib">镜像库</string>
+    <string name="boot_args">启动参数（追加到 kernel 命令行）</string>
+
+    <string name="log_title">服务日志</string>
+    <string name="clear_log">清空</string>
+    <string name="back">返回</string>
+    <string name="copy">复制</string>
+    <string name="tab_settings">设置</string>
+    <string name="settings_nic">网卡支持</string>
+    <string name="settings_log">运行日志</string>
+    <string name="settings_about">关于本应用</string>
+    <string name="theme_glass">玻璃质感</string>
+    <string name="theme_day">日间主题</string>
+    <string name="theme_night">夜间主题</string>
+    <string name="theme_system">跟随系统</string>
+    <string name="theme_pick_title">选择主题</string>
+    <string name="app_note">授权 root 后启动服务即可为同一有线局域网内目标机提供 PXE 启动。</string>
+</resources>
