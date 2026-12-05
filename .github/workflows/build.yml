@@ -24,24 +24,33 @@ jobs:
       - uses: android-actions/setup-android@v3
 
       - name: 安装 SDK 组件
-        run: sdkmanager --install "platforms;android-34" "build-tools;34.0.0" > /dev/null
+        run: |
+          sdkmanager --install "platforms;android-34" "build-tools;34.0.0" > /dev/null
+          echo "sdk: $ANDROID_SDK_ROOT"
 
-      # 仓库里不放 keystore。配了以下 4 个 secret 就用正式签名，否则回退 debug 签名。
+      # 仓库里不放 keystore。配了 4 个 secret 就用正式签名，否则回退 debug 签名。
       # KEYSTORE_BASE64 / KEYSTORE_PASSWORD / KEY_ALIAS / KEY_PASSWORD
       - name: 写入签名配置（可选）
-        if: ${{ secrets.KEYSTORE_BASE64 != '' }}
+        env:
+          KS_B64: ${{ secrets.KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.KEYSTORE_PASSWORD }}
+          KS_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KS_KEYPASS: ${{ secrets.KEY_PASSWORD }}
         run: |
-          printf '%s' "${{ secrets.KEYSTORE_BASE64 }}" | base64 -d > "$RUNNER_TEMP/release.jks"
+          if [ -z "$KS_B64" ]; then
+            echo "未配置 KEYSTORE_BASE64，使用 debug 签名"
+            exit 0
+          fi
+          echo "$KS_B64" | tr -d '\n\r ' | base64 -d > "$RUNNER_TEMP/release.jks"
+          ls -l "$RUNNER_TEMP/release.jks"
           printf 'storeFile=%s\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' \
-            "$RUNNER_TEMP/release.jks" \
-            "${{ secrets.KEYSTORE_PASSWORD }}" \
-            "${{ secrets.KEY_ALIAS }}" \
-            "${{ secrets.KEY_PASSWORD }}" > keystore.properties
-          echo "使用正式签名"
+            "$RUNNER_TEMP/release.jks" "$KS_PASS" "$KS_ALIAS" "$KS_KEYPASS" > keystore.properties
+          echo "使用正式签名（alias=$KS_ALIAS）"
 
       - name: 构建 release APK
         run: |
           chmod +x gradlew
+          ./gradlew --version
           ./gradlew assembleRelease --no-daemon --stacktrace
 
       - name: 记录构建信息
@@ -49,11 +58,12 @@ jobs:
         run: |
           VERSION=$(grep -oP 'versionName\s*=\s*"\K[^"]+' app/build.gradle.kts)
           CODE=$(grep -oP 'versionCode\s*=\s*\K[0-9]+' app/build.gradle.kts)
+          if [ -f keystore.properties ]; then SIGN=release; else SIGN=debug; fi
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "code=$CODE" >> "$GITHUB_OUTPUT"
-          if [ -f keystore.properties ]; then SIGN=release; else SIGN=debug; fi
           echo "sign=$SIGN" >> "$GITHUB_OUTPUT"
           echo "版本 $VERSION ($CODE)，签名 $SIGN"
+          ls -l app/build/outputs/apk/release/
 
       - uses: actions/upload-artifact@v4
         with:
@@ -64,10 +74,11 @@ jobs:
       - name: 发布到 Releases
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ steps.info.outputs.version }}
+          CODE: ${{ steps.info.outputs.code }}
+          SIGN: ${{ steps.info.outputs.sign }}
+          SHA: ${{ github.sha }}
         run: |
-          VERSION="${{ steps.info.outputs.version }}"
-          CODE="${{ steps.info.outputs.code }}"
-          SIGN="${{ steps.info.outputs.sign }}"
           TAG="v$VERSION"
           APK="LiteBoot-$VERSION.apk"
           cp app/build/outputs/apk/release/app-release.apk "$APK"
@@ -75,28 +86,28 @@ jobs:
           if [ "$SIGN" = "release" ]; then
             NOTE="签名：正式签名（keystore 来自仓库 Secrets）"
           else
-            NOTE="签名：**debug 签名**（未配置 keystore Secrets）。与之前正式签名的安装包签名不同，覆盖安装会失败，需先卸载旧版。"
+            NOTE="签名：**debug 签名**（未配置 keystore Secrets）。与正式签名安装包不兼容，覆盖安装会失败，需先卸载旧版。"
           fi
 
-          cat > notes.md <<EOF
-          ## 轻启 LiteBoot $VERSION
-
-          - versionCode：\`$CODE\`
-          - 构建：GitHub Actions（\`${{ github.sha }}\`）
-          - $NOTE
-
-          ### 安装
-          \`\`\`bash
-          adb install -r $APK
-          \`\`\`
-          已 root 的机器也可以：
-          \`\`\`bash
-          adb push $APK /data/local/tmp/liteboot.apk
-          adb shell 'su -c "pm install -r -d /data/local/tmp/liteboot.apk"'
-          \`\`\`
-
-          使用说明见仓库内 \`使用说明.md\`。
-          EOF
+          {
+            echo "## 轻启 LiteBoot $VERSION"
+            echo ""
+            echo "- versionCode：\`$CODE\`"
+            echo "- 构建：GitHub Actions（\`$SHA\`）"
+            echo "- $NOTE"
+            echo ""
+            echo "### 安装"
+            echo '```bash'
+            echo "adb install -r $APK"
+            echo '```'
+            echo "已 root 的机器也可以："
+            echo '```bash'
+            echo "adb push $APK /data/local/tmp/liteboot.apk"
+            echo "adb shell 'su -c \"pm install -r -d /data/local/tmp/liteboot.apk\"'"
+            echo '```'
+            echo ""
+            echo "使用说明见仓库内 \`使用说明.md\`。"
+          } > notes.md
 
           if gh release view "$TAG" > /dev/null 2>&1; then
             gh release upload "$TAG" "$APK" --clobber
@@ -105,5 +116,6 @@ jobs:
             gh release create "$TAG" "$APK" \
               --title "轻启 LiteBoot $VERSION" \
               --notes-file notes.md \
-              --target "${{ github.sha }}"
+              --target "$SHA"
           fi
+          echo "已发布 $TAG"
