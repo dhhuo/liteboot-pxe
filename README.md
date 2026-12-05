@@ -39,7 +39,7 @@
 | 最低要求 | **Android 8.0（API 26）**，低于此版本无法安装 |
 | 推荐 | **Android 11（API 30）及以上** |
 | 适配基准 | Android 14（API 34，`targetSdk` / `compileSdk`） |
-| 实机验证 | **Android 15**（Redmi K60 / HyperOS OS3.0，PXE + U 盘模式均实测通过）、**Android 17**（Redmi K20 Pro / HyperOS OS4.0，实测通过） |
+| 实机验证 | **Android 15**（Redmi K60 / HyperOS OS3.0，PXE + U 盘模式均实测通过）、**Android 17**（Redmi K20 Pro / HyperOS OS4.0，U 盘模式实测通过） |
 
 安装包不区分 ABI（纯 Kotlin，无 native 库），`arm64-v8a` / `armeabi-v7a` / `x86_64` 都能装，
 但**必须是已 root 的真机**：模拟器没有 `su`、没有 USB gadget，功能不可用。
