@@ -9,6 +9,16 @@
 > 当前版本 **1.1**（versionCode 2），包名 `com.liteboot.app`，minSdk 26 / targetSdk 34。
 > 完整使用说明与排障见 [使用说明.md](使用说明.md)。
 
+## 界面
+
+<p align="center">
+  <img src="docs/screenshots/ui-status.png" width="300" alt="状态页">
+  &nbsp;&nbsp;
+  <img src="docs/screenshots/ui-image-pick.png" width="300" alt="选择 U 盘镜像">
+</p>
+
+左：状态页（服务状态、U 盘模式入口、运行环境检测）　右：镜像选择（玻璃主题，选中行高亮）
+
 ## ⚠ 必须 Root 权限
 
 **本应用不是普通 App，没有 root 完全无法使用。** 打开后状态页会直接显示「Root：未授权」，所有按钮都不可用。
