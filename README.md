@@ -39,7 +39,7 @@
 | 最低要求 | **Android 8.0（API 26）**，低于此版本无法安装 |
 | 推荐 | **Android 11（API 30）及以上** |
 | 适配基准 | Android 14（API 34，`targetSdk` / `compileSdk`） |
-| 实机验证 | **Android 15**（Redmi K60 / HyperOS OS3.0）、**Android 16**（Redmi K20 Pro / HyperOS OS4.0） |
+| 实机验证 | **Android 15**（Redmi K60 / HyperOS OS3.0，PXE + U 盘模式均实测通过）、**Android 16**（Redmi K20 Pro / HyperOS OS4.0） |
 
 安装包不区分 ABI（纯 Kotlin，无 native 库），`arm64-v8a` / `armeabi-v7a` / `x86_64` 都能装，
 但**必须是已 root 的真机**：模拟器没有 `su`、没有 USB gadget，功能不可用。
@@ -48,7 +48,7 @@
 `PendingIntent` 不可变标志（31+）、运行时通知权限与 `READ_MEDIA_IMAGES`（33+）、
 前台服务 `dataSync` 类型声明（34+，Android 14 起不声明会直接崩）。
 
-以下两项**与 Android 版本无关**，取决于机型和 ROM：
+以下两项**与 Android 版本无关**，取决于机型和 ROM（两项均已在 Redmi K60 / Android 15 上实测通过）：
 
 - **PXE 功能**：需要内核识别到 USB OTG 有线网卡（`r8152` / `ax88179_178a` 等），`cdc_ncm` / `cdc_ether` 共享模式驱动收不到 DHCP 广播
 - **U 盘模式**：需要内核启用 `CONFIG_USB_CONFIGFS_MASS_STORAGE`，且 configfs gadget 未被系统占用
