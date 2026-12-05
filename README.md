@@ -166,3 +166,32 @@ adb shell 'su -c "pm install -r -d /data/local/tmp/liteboot.apk"'
 ## 变更记录
 
 按版本记录的详细变更见 [使用说明.md](使用说明.md) 顶部（v3.15 → v3.0）。
+
+## 许可
+
+本项目源码采用 **Apache License 2.0**，版权归 dhhuo 所有（2026）。
+
+- 许可证全文：[LICENSE](LICENSE)
+- 归属声明：[NOTICE](NOTICE)
+- 第三方组件（内置 iPXE 引导文件，GPL-2.0）：[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)
+- iPXE 源码获取书面要约：[SOURCE_OFFER.md](SOURCE_OFFER.md)
+- 名称与图标使用规则：[TRADEMARK.md](TRADEMARK.md)
+
+```
+Copyright 2026 dhhuo
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+```
+
+> 注意：`app/src/main/assets/ipxe/` 下的四个二进制是 iPXE 项目的 GPL-2.0 产物，
+> 不适用 Apache-2.0。再分发时请遵守 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) 的义务。
