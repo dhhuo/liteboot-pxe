@@ -19,14 +19,21 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-          cache: gradle
 
-      - uses: android-actions/setup-android@v3
-
-      - name: 安装 SDK 组件
+      # 直接用 runner 自带的 Android SDK（已含 platform 34 / build-tools 34，许可已接受）。
+      # 不用 android-actions/setup-android：它会重下 cmdline-tools 并卡在拉取远程仓库。
+      - name: 准备 Android SDK
         run: |
-          sdkmanager --install "platforms;android-34" "build-tools;34.0.0" > /dev/null
-          echo "sdk: $ANDROID_SDK_ROOT"
+          echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT" >> "$GITHUB_ENV"
+          echo "platforms:"; ls "$ANDROID_HOME/platforms" || true
+          echo "build-tools:"; ls "$ANDROID_HOME/build-tools" || true
+          if [ ! -d "$ANDROID_HOME/platforms/android-34" ]; then
+            echo "缺少 platform 34，尝试安装"
+            SDKMGR="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+            yes | "$SDKMGR" --licenses > /dev/null 2>&1 || true
+            "$SDKMGR" --install "platforms;android-34" "build-tools;34.0.0" > /dev/null
+          fi
 
       # 仓库里不放 keystore。配了 4 个 secret 就用正式签名，否则回退 debug 签名。
       # KEYSTORE_BASE64 / KEYSTORE_PASSWORD / KEY_ALIAS / KEY_PASSWORD
