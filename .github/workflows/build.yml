@@ -9,6 +9,10 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   apk:
     runs-on: ubuntu-latest
@@ -21,7 +25,6 @@ jobs:
           java-version: '17'
 
       # 直接用 runner 自带的 Android SDK（已含 platform 34 / build-tools 34，许可已接受）。
-      # 不用 android-actions/setup-android：它会重下 cmdline-tools 并卡在拉取远程仓库。
       - name: 准备 Android SDK
         run: |
           echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
@@ -72,13 +75,33 @@ jobs:
           echo "版本 $VERSION ($CODE)，签名 $SIGN"
           ls -l app/build/outputs/apk/release/
 
+      # 打 tag 发版时，tag 必须与 build.gradle.kts 里的 versionName 一致，避免发错版本
+      - name: 校验 tag 与 versionName 一致
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          TAGVER="${GITHUB_REF_NAME#v}"
+          FILEVER="${{ steps.info.outputs.version }}"
+          if [ "$TAGVER" != "$FILEVER" ]; then
+            echo "::error::tag 是 v$TAGVER，但 build.gradle.kts 的 versionName 是 $FILEVER，请先改版本号再打 tag"
+            exit 1
+          fi
+          echo "tag 与版本号一致：v$TAGVER"
+
       - uses: actions/upload-artifact@v4
         with:
-          name: liteboot-apk
+          name: liteboot-${{ steps.info.outputs.version }}-${{ github.sha }}
           path: app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
 
+      - name: 提示（非 tag 推送）
+        if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
+        run: |
+          echo "本次是 ${{ github.ref }} 推送，只产出 artifact，不发 Release。"
+          echo "要发版请打 tag：git tag v${{ steps.info.outputs.version }} && git push origin v${{ steps.info.outputs.version }}"
+
+      # 只有打 v* tag 才发布，避免每次 push main 都覆盖已发布版本的 APK
       - name: 发布到 Releases
+        if: startsWith(github.ref, 'refs/tags/v')
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           VERSION: ${{ steps.info.outputs.version }}
@@ -86,7 +109,7 @@ jobs:
           SIGN: ${{ steps.info.outputs.sign }}
           SHA: ${{ github.sha }}
         run: |
-          TAG="v$VERSION"
+          TAG="${GITHUB_REF_NAME}"
           APK="LiteBoot-$VERSION.apk"
           cp app/build/outputs/apk/release/app-release.apk "$APK"
 
