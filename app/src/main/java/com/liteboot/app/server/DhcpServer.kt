@@ -303,7 +303,7 @@ class DhcpServer(
         try {
             // 用绑定 eth0 地址为源的独立 socket 发送：Android 策略路由对 fwmark=0 的 socket 只查
             // local_network 表（不含未注册接口路由），普通 socket 会把 OFFER 路由到 wlan0；绑定源
-            // 地址后内核按源地址路由（local 表 192.168.3.177 dev eth0）强制从 eth0 发出。
+            // 地址后内核按源地址路由（local 表 192.168.66.1 dev eth0）强制从 eth0 发出。
             val out = DatagramSocket(null).apply {
                 reuseAddress = true
                 this.broadcast = true
@@ -320,7 +320,7 @@ class DhcpServer(
             }
             try {
                 if (broadcast || from.isAnyLocalAddress) {
-                    // 子网定向广播（192.168.3.255）：源地址路由必然匹配 eth0
+                    // 子网定向广播（192.168.66.255）：源地址路由必然匹配 eth0
                     val bcast = InetAddress.getByAddress(broadcastBytes(c.ip, c.netmask))
                     out.send(DatagramPacket(reply, reply.size, bcast, 68))
                     // 兜底：再发一次全局广播（兼容部分客户端/内核）

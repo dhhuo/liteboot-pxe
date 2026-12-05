@@ -333,7 +333,7 @@ class MainActivity : AppCompatActivity() {
             binding.root.postDelayed({
                 val demo = listOf(
                     EthNic("eth0", "r8152", "usb", "00:e0:4c:24:39:98", true, 1000, "192.168.6.1", 24, null),
-                    EthNic("eth1", "ax88179_178a", "usb", "00:e0:4c:11:22:33", true, 1000, "", 24, "192.168.3.1"),
+                    EthNic("eth1", "ax88179_178a", "usb", "00:e0:4c:11:22:33", true, 1000, "", 24, "192.168.66.1"),
                 )
                 maybeAskNicChoice(demo, demo, demo[0])
             }, 700)

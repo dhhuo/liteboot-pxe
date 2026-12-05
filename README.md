@@ -9,6 +9,19 @@
 > 当前版本 **1.1**（versionCode 2），包名 `com.liteboot.app`，minSdk 26 / targetSdk 34。
 > 完整使用说明与排障见 [使用说明.md](使用说明.md)。
 
+## ⚠ 必须 Root 权限
+
+**本应用不是普通 App，没有 root 完全无法使用。** 打开后状态页会直接显示「Root：未授权」，所有按钮都不可用。
+
+- DHCP（UDP 67）、TFTP（UDP 69）、HTTP（TCP 8080）三个服务全部由 `su` 拉起的**独立 root 进程**（`app_process`）运行，App 自身进程没有这些权限
+- 给 USB OTG 网卡配静态 IP、绑定 1024 以下端口、放开 `iptables` 规则，同样需要 root
+- U 盘模式要操作 `/configfs` 下的 `mass_storage` gadget，也必须 root
+- 支持 **Magisk / KernelSU / SukiSU**，首次启动服务时在授权弹窗中点「允许」即可
+
+> 需要 root 意味着本应用**不会上架 Google Play**（Play 禁止要求 root 提权的应用），只通过
+> [GitHub Releases](https://github.com/dhhuo/liteboot-pxe/releases) 分发。
+> root 环境下的操作（改网卡、写 U 盘、在局域网内应答 DHCP）有一定风险，请自行评估后使用。
+
 ## 功能一览
 
 界面为单 Activity + 底部 6 个页签：**状态 / PXE 启动 / 镜像 / 客户端 / U 盘 / 设置**。

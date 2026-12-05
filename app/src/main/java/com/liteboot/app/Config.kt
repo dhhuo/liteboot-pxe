@@ -5,11 +5,11 @@ import android.content.Context
 /** 服务配置模型，对应 UI 输入，可持久化到 SharedPreferences。 */
 data class ServerConfig(
     var iface: String = "eth0",
-    var ip: String = "192.168.3.177",
+    var ip: String = "192.168.66.1",
     var netmask: String = "255.255.255.0",
-    var rangeStart: String = "192.168.3.200",
-    var rangeEnd: String = "192.168.3.254",
-    var gateway: String = "192.168.3.177",
+    var rangeStart: String = "192.168.66.100",
+    var rangeEnd: String = "192.168.66.200",
+    var gateway: String = "192.168.66.1",
     var httpPort: Int = 8080,
     var bootMode: String = "bios",   // bios | uefi
     var bootType: String = "iso",    // iso | kernel | ipxe
@@ -52,11 +52,11 @@ object ConfigStore {
         val p = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         return ServerConfig(
             iface = p.getString("iface", "eth0") ?: "eth0",
-            ip = p.getString("ip", "192.168.3.177") ?: "192.168.3.177",
+            ip = p.getString("ip", "192.168.66.1") ?: "192.168.66.1",
             netmask = p.getString("netmask", "255.255.255.0") ?: "255.255.255.0",
-            rangeStart = p.getString("rangeStart", "192.168.3.200") ?: "192.168.3.200",
-            rangeEnd = p.getString("rangeEnd", "192.168.3.254") ?: "192.168.3.254",
-            gateway = p.getString("gateway", "192.168.3.177") ?: "192.168.3.177",
+            rangeStart = p.getString("rangeStart", "192.168.66.100") ?: "192.168.66.100",
+            rangeEnd = p.getString("rangeEnd", "192.168.66.200") ?: "192.168.66.200",
+            gateway = p.getString("gateway", "192.168.66.1") ?: "192.168.66.1",
             httpPort = p.getInt("httpPort", 8080),
             bootMode = p.getString("bootMode", "bios") ?: "bios",
             bootType = p.getString("bootType", "iso") ?: "iso",
