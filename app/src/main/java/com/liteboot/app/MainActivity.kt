@@ -662,8 +662,12 @@ class MainActivity : AppCompatActivity() {
     }
 
     /**
-     * 启动前把 Windows 启动文件备齐：缺 bootmgr / BCD / boot.sdi / boot.wim 时
-     * 直接从用户选的 ISO 里抽（见 WinPayload），抽完再拉起服务；不需要就原样启动。
+     * 启动前准备引导载荷：Windows 安装盘 / 第三方 PE 抽齐四件套走 wimboot，
+     * 其余镜像（Linux 安装盘、系统盘、PE 结构异常）照样启动，由 helper 走 sanboot。
+     *
+     * 关键点：这里不再「抽不到就中止」。以前非标准结构 ISO 因为缺固定路径的
+     * bootmgr/BCD/boot.sdi/boot.wim 直接失败，表现为点按钮没反应；现在载荷只影响引导路线，
+     * 不影响服务启动。
      */
     private fun prepareWinPayloadThenStart(cfg: ServerConfig) {
         val iso = File(cfg.imagePath)
@@ -671,11 +675,15 @@ class MainActivity : AppCompatActivity() {
         val dir = File(cfg.winDir())
         val miss = WinPayload.missing(dir)
         LogStore.log("启动前检查：镜像=${cfg.imagePath.ifBlank { "(未选)" }} 是ISO=$isIso 缺少启动文件=${miss.size} 个")
-        if (!isIso || miss.isEmpty()) {
+        // 四件套已齐备且就是给这份镜像备的（没有标记=用户手工放的）才直接启动；
+        // 换了镜像还留着旧 boot.wim 时不能直接走 wimboot，否则会引导成上一个 PE。
+        val stamp = WinPayload.preparedFrom(dir)
+        val sameImage = stamp == null || stamp.equals(iso.name, true)
+        if (!isIso || (miss.isEmpty() && sameImage)) {
             startPxeServiceNow()
             return
         }
-        toast("正在从 ISO 抽取启动文件，请稍候…", true)
+        toast("正在识别镜像结构，请稍候…", true)
         if (AppState.running) {
             // 抽取后需要 helper 重新注册 HTTP 路由，先停掉再启动
             AppState.running = false
@@ -683,20 +691,23 @@ class MainActivity : AppCompatActivity() {
             startService(Intent(this, PxeService::class.java).setAction(PxeService.ACTION_STOP))
         }
         Thread {
-            val ok = try {
+            val prep = try {
                 WinPayload.ensure(iso, dir) { LogStore.log(it) }
             } catch (e: Exception) {
-                LogStore.log("抽取异常：${e.javaClass.simpleName}: ${e.message}")
-                false
+                LogStore.log("引导载荷准备异常：${e.javaClass.simpleName}: ${e.message}")
+                WinPayload.Prep(WinPayload.Route.SANBOOT, "异常")
             }
+            LogStore.log(
+                "引导路线=" +
+                        (if (prep.route == WinPayload.Route.WIMBOOT) "wimboot（Windows/PE）" else "sanboot（ISO 直挂）") +
+                        "，原因=${prep.note}"
+            )
             runOnUiThread {
                 refreshHome()
-                if (ok) {
-                    startPxeServiceNow()
-                } else {
-                    toast("启动文件抽取失败，详见日志", true)
-                    updateUi()
+                if (prep.route == WinPayload.Route.SANBOOT) {
+                    toast("已按 ISO 直挂引导（sanboot）", true)
                 }
+                startPxeServiceNow()
             }
         }.start()
     }

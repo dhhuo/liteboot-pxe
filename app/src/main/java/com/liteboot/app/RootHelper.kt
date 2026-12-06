@@ -436,8 +436,7 @@ object RootHelper {
      */
     private fun buildMenuScript(cfg: ServerConfig): String {
         val base = "http://${cfg.ip}:${cfg.httpPort}"
-        val winDir = File(cfg.winDir())
-        val hasWin = cfg.winFiles().all { File(winDir, it).isFile }
+        val hasWin = winPayloadReady(cfg)
         val isoFile = cfg.imagePath.takeIf { it.isNotBlank() }?.let { File(it) }?.takeIf { it.isFile }
         val kernelFile = cfg.kernelPath.takeIf { it.isNotBlank() }?.let { File(it) }?.takeIf { it.isFile }
         val initrdFile = cfg.initrdPath.takeIf { it.isNotBlank() }?.let { File(it) }?.takeIf { it.isFile }
@@ -575,13 +574,28 @@ object RootHelper {
         return sb.toString()
     }
 
+    /**
+     * 四件套是否可用作当前镜像的 wimboot 载荷。
+     *
+     * 除了四个文件都在，还要看这套文件是给哪份镜像备的（winboot/source.txt）：
+     * 换镜像后若还留着上一个 PE 的 boot.wim，走 wimboot 会把机器引导成上一个 PE，
+     * 这种情况必须回落到 sanboot。
+     */
+    private fun winPayloadReady(cfg: ServerConfig): Boolean {
+        val winDir = File(cfg.winDir())
+        if (!cfg.winFiles().all { File(winDir, it).isFile }) return false
+        val stamp = WinPayload.preparedFrom(winDir) ?: return true   // 没有标记：用户手工放的，按可用处理
+        val image = cfg.imagePath.takeIf { it.isNotBlank() }?.let { basename(it) } ?: return false
+        return stamp.equals(image, true)
+    }
+
     /** 非菜单模式：直接引导配置里的单一目标（v2.5 行为）。 */
     private fun buildDirectScript(cfg: ServerConfig): String {
         val base = "http://${cfg.ip}:${cfg.httpPort}"
         val sb = StringBuilder("#!ipxe\nset base $base\n")
         when (cfg.bootType) {
             "iso" -> {
-                val hasWin = cfg.winFiles().all { File(File(cfg.winDir()), it).isFile }
+                val hasWin = winPayloadReady(cfg)
                 if (hasWin) {
                     // Windows 安装盘必须走 wimboot：挂载 ISO（sanboot）无法启动 WinPE。
                     // wimboot 在 BIOS 下需要 cpio，四个 initrd 缺一不可。

@@ -26,6 +26,16 @@ interface DiscImage : Closeable {
     /** 按 / 分隔路径查找（大小写不敏感），返回所有区段。 */
     fun find(path: String): List<Extent>?
 
+    /**
+     * 递归列出镜像里的全部文件路径（形如 `HotPE/Boot.wim`，不含目录项）。
+     *
+     * 标准 Windows 安装盘的路径是固定的，`find("sources/boot.wim")` 就够；
+     * 但第三方 PE（微PE / HotPE / USM / FirPE）各自把 wim 放在 `WEPE\WEPE64.WIM`、
+     * `HotPE\Boot.wim`、`BOOT\USM1PE6F.WIM` 之类的位置，光靠固定路径识别不出来，
+     * 只能先把目录树走一遍再按名字挑。
+     */
+    fun walk(maxFiles: Int = 4096): List<String> = emptyList()
+
     /** 把若干区段顺序写出到 dest。 */
     fun extract(extents: List<Extent>, dest: File, progress: ((Long, Long) -> Unit)? = null)
 
@@ -59,6 +69,14 @@ interface DiscImage : Closeable {
                     throw IllegalStateException("${err.javaClass.simpleName}: ${err.message}", err)
                 }
                 return null
+            }
+
+            override fun walk(maxFiles: Int): List<String> {
+                for (p in parts) {
+                    val r = runCatching { p.walk(maxFiles) }.getOrNull()
+                    if (!r.isNullOrEmpty()) return r
+                }
+                return emptyList()
             }
 
             override fun extract(extents: List<Extent>, dest: File, progress: ((Long, Long) -> Unit)?) {

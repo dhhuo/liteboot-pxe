@@ -126,6 +126,25 @@ class IsoImage(file: File) : DiscImage {
         return null
     }
 
+    /**
+     * 递归走一遍 ISO9660 目录树，返回所有文件路径（`BOOT/USM1PE6F.WIM` 这种形式）。
+     * 只用于识别第三方 PE 把 wim 放在了哪里，对目录层级和总量都设了上限，避免异常盘把内存吃光。
+     */
+    override fun walk(maxFiles: Int): List<String> {
+        val out = ArrayList<String>()
+        fun dfs(rec: Rec, prefix: String, depth: Int) {
+            if (depth > 6 || out.size >= maxFiles) return
+            val recs = try { readRecords(rec.offset, rec.length) } catch (_: Exception) { return }
+            for (r in recs) {
+                if (out.size >= maxFiles) return
+                val path = if (prefix.isEmpty()) r.name else "$prefix/${r.name}"
+                if (r.dir) dfs(r, path, depth + 1) else out.add(path)
+            }
+        }
+        try { dfs(rootRec(), "", 0) } catch (_: Exception) {}
+        return out
+    }
+
     /** 把若干区段顺序写出到 dest，progress(done, total) 用于进度回调。 */
     override fun extract(extents: List<Extent>, dest: File, progress: ((Long, Long) -> Unit)?) {
         val total = extents.sumOf { it.length }
