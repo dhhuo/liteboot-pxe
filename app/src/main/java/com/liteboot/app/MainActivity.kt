@@ -281,7 +281,9 @@ class MainActivity : AppCompatActivity() {
         binding.tabSettings.setOnClickListener { selectTab(TAB_SETTINGS) }
         binding.rowTheme.setOnClickListener { showThemePicker() }
         binding.rowNic.setOnClickListener { showNicSupport() }
-        binding.btnNicRefresh.setOnClickListener { refreshNicList() }
+        // 「重新检测网卡」不只是刷新列表：网卡可能换了、IP 可能变了或掉成空，
+        // 走 detectAndFill 才能把 IP/掩码/网关/地址池一并同步过来。
+        binding.btnNicRefresh.setOnClickListener { detectAndFill() }
         binding.rowLog.setOnClickListener { openLogPanel() }
         binding.rowAbout.setOnClickListener { showAbout() }
         binding.logBackBtn.setOnClickListener { closeLogPanel() }
@@ -379,6 +381,39 @@ class MainActivity : AppCompatActivity() {
      * 自动探测有线网卡并回填配置；探测后做 PXE 兼容性检测，不可用则禁止启动。
      * [silent] 为 true 时只更新界面和日志，不弹任何 toast / 提示框（启动时用，避免每次开 App 都被网卡提示打断）。
      */
+    /**
+     * 网卡地址 → 配置同步（重新检测网卡、切换出口网卡都走这里）。
+     *
+     * - 有可用 IPv4：IP / 掩码 / 网关 / 地址池全部跟着网卡走，
+     *   避免换了网络、地址变了还拿旧 IP 起服务；
+     * - 没有 IP，或只有 169.254.x.x 链路本地（OTG 网卡刚插上、路由器还没发地址）：
+     *   直接覆盖成默认独立组网地址，启动时由 root 配上去，不留过期的旧值。
+     *
+     * 返回一句人话说明，供日志和 toast 用。
+     */
+    private fun syncConfigFromNic(ifName: String, ip: String, prefixLen: Int, gateway: String?): String {
+        val defaultIp = "192.168.66.1"
+        val defaultMask = "255.255.255.0"
+        val usable = Regex("^\\d{1,3}(\\.\\d{1,3}){3}$").matches(ip) && !ip.startsWith("169.254.")
+        return if (usable) {
+            val mask = EthAutoDetector.prefixToMask(prefixLen)
+            binding.ipInput.setText(ip)
+            binding.netmaskInput.setText(mask)
+            binding.gatewayInput.setText(gateway ?: ip)
+            val base = ip.substringBeforeLast('.')
+            binding.rangeInput.setText("$base.10-$base.200")
+            "$ifName 有 IP $ip/$prefixLen（掩码 $mask，网关 ${gateway ?: "-"}），配置已跟随网卡更新"
+        } else {
+            binding.ipInput.setText(defaultIp)
+            binding.netmaskInput.setText(defaultMask)
+            binding.gatewayInput.setText(defaultIp)
+            val base = defaultIp.substringBeforeLast('.')
+            binding.rangeInput.setText("$base.10-$base.200")
+            "$ifName 当前没有 IP，已改用默认地址 $defaultIp/$defaultMask，" +
+                "地址池 $base.10-$base.200，启动时自动配置"
+        }
+    }
+
     private fun detectAndFill(silent: Boolean = false) {
         LogStore.log("正在检测 root 权限与有线网卡…")
         Thread {
@@ -430,25 +465,13 @@ class MainActivity : AppCompatActivity() {
                 renderNicList(nics, pick?.ifName ?: savedIface)
                 if (pick != null) {
                     binding.ifaceInput.setText(pick.ifName)
-                    val mask = EthAutoDetector.prefixToMask(pick.prefixLen)
-                    if (pick.ipAddr.isNotBlank()) {
-                        binding.ipInput.setText(pick.ipAddr)
-                        binding.netmaskInput.setText(mask)
-                        binding.gatewayInput.setText(pick.gateway ?: pick.ipAddr)
-                        val base = pick.ipAddr.substringBeforeLast('.')
-                        binding.rangeInput.setText("$base.10-$base.200")
-                        LogStore.log(
-                            "自动识别有线网卡 ${pick.ifName}: IP=${pick.ipAddr} 掩码=$mask 网关=${pick.gateway ?: "-"}" +
-                                if (nics.size > 1) "（共 ${nics.size} 张，其余为备用）" else ""
-                        )
-                        if (!silent) toast(if (nics.size > 1) "已选 ${pick.ifName} 作 PXE 出口（共 ${nics.size} 张网卡）" else "已自动识别 ${pick.ifName}")
-                    } else {
-                        // 有 eth 但还没有 IP：保留用户已填的 IP/范围，启动时再配置
-                        if (binding.ipInput.text.isNullOrBlank()) binding.ipInput.setText("192.168.6.1")
-                        if (binding.rangeInput.text.isNullOrBlank()) binding.rangeInput.setText("192.168.6.10-192.168.6.200")
-                        if (binding.gatewayInput.text.isNullOrBlank()) binding.gatewayInput.setText(binding.ipInput.text)
-                        LogStore.log("检测到有线网卡 ${pick.ifName}（暂无 IP），启动时将配置为 ${binding.ipInput.text}")
-                    }
+                    val note = syncConfigFromNic(pick.ifName, pick.ipAddr, pick.prefixLen, pick.gateway)
+                    LogStore.log(
+                        "自动识别有线网卡 ${pick.ifName}：$note" +
+                            if (nics.size > 1) "（共 ${nics.size} 张，其余为备用）" else ""
+                    )
+                    persistQuietly()
+                    if (!silent) toast(note)
                     if (compat != null) {
                         binding.tvEthCompat.text = if (pick.ipAddr.isBlank()) {
                             compat.hintText + "（尚未配置 IP，启动时自动配置）"
@@ -1494,18 +1517,7 @@ class MainActivity : AppCompatActivity() {
             return
         }
         binding.ifaceInput.setText(nic.ifName)
-        if (nic.ipAddr.isNotBlank()) {
-            binding.ipInput.setText(nic.ipAddr)
-            binding.netmaskInput.setText(EthAutoDetector.prefixToMask(nic.prefixLen))
-            binding.gatewayInput.setText(nic.gateway ?: nic.ipAddr)
-            val base = nic.ipAddr.substringBeforeLast('.')
-            binding.rangeInput.setText("$base.10-$base.200")
-        } else if (binding.ipInput.text.isNullOrBlank()) {
-            binding.ipInput.setText("192.168.6.1")
-            binding.netmaskInput.setText("255.255.255.0")
-            binding.rangeInput.setText("192.168.6.10-192.168.6.200")
-            binding.gatewayInput.setText("192.168.6.1")
-        }
+        LogStore.log(syncConfigFromNic(nic.ifName, nic.ipAddr, nic.prefixLen, nic.gateway))
         ConfigStore.save(this, collectConfig())
         nicPrefs().edit().putString("nicPickedIface", nic.ifName).apply()
         val compat = EthAutoDetector.checkEthCompatibility(nic.ifName)
