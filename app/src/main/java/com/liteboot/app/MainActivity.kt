@@ -912,8 +912,53 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    /** 真正拉起 helper 进程（原 toggle() 的启动部分）。 */
+    /** 正在等网卡链接（r8152 重新枚举的几秒），避免重复点启动拉出多个 helper。 */
+    @Volatile private var nicWaiting = false
+
+    /**
+     * 真正拉起 helper 进程（原 toggle() 的启动部分）。
+     *
+     * 起服务前先「等待网卡链接」：刚退出 U盘模式时 r8152 会短暂消失再重新枚举，
+     * 此时直接起服务，helper 会报 Cannot find device "eth0"，1 秒后又被网卡守卫停掉，
+     * 表现为点了启动却立刻回到「未启动」。这里最多等 8 秒，网卡回来再起。
+     */
     private fun startPxeServiceNow() {
+        if (nicWaiting) return
+        val iface = binding.ifaceInput.text.toString().trim().ifBlank { "eth0" }
+        val nicIssue = NicWatch.reason(iface)
+        LogStore.log("启动前网卡检查：$iface → ${nicIssue ?: "链路正常"}")
+        if (nicIssue != null) {
+            nicWaiting = true
+            LogStore.log("等待网卡链接：$iface 尚未就绪，最多等 8 秒…")
+            toast("等待网卡链接…")
+            updateUi()
+            Thread {
+                var ready = false
+                for (i in 1..8) {
+                    Thread.sleep(1000)
+                    if (NicWatch.reason(iface) == null) {
+                        ready = true
+                        LogStore.log("等待网卡链接：第 $i 秒已就绪（$iface）")
+                        break
+                    }
+                }
+                nicWaiting = false
+                runOnUiThread {
+                    if (ready) {
+                        startPxeServiceInner()
+                    } else {
+                        LogStore.log("等待网卡链接超时：$iface 仍不可用，已取消启动")
+                        toast("有线网卡未就绪，已取消启动", true)
+                        updateUi()
+                    }
+                }
+            }.start()
+            return
+        }
+        startPxeServiceInner()
+    }
+
+    private fun startPxeServiceInner() {
         ContextCompat.startForegroundService(
             this,
             Intent(this, PxeService::class.java).setAction(PxeService.ACTION_START)
@@ -2075,7 +2120,7 @@ class MainActivity : AppCompatActivity() {
             binding.startStopBtn.isEnabled = true
             binding.startStopBtn.alpha = 1.0f
         } else {
-            val ok = currentCompat?.isOkForPxe == true && !usbAliveCache
+            val ok = currentCompat?.isOkForPxe == true && !usbAliveCache && !nicWaiting
             binding.startStopBtn.isEnabled = ok
             binding.startStopBtn.alpha = if (ok) 1.0f else 0.45f
         }

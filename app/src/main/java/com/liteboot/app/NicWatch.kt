@@ -23,6 +23,15 @@ object NicWatch {
             null
         } ?: return "有线网卡 $iface 已消失（USB 网卡被拔掉，或被 U盘模式占用）"
 
+        // 接口被 down 掉（r8152 重新枚举的空档）时 carrier 读出来是 Invalid argument，
+        // 不能当成“未知=正常”，否则会带着一个没起来的网卡去起服务。
+        val up = try {
+            ni.isUp
+        } catch (_: Exception) {
+            true
+        }
+        if (!up) return "有线网卡 $iface 链路未就绪（接口 down）"
+
         // carrier 读不到（无权限 / 接口正在 up）按“未知”处理，不当成断线
         val carrier = try {
             File("/sys/class/net/$iface/carrier").readText().trim()
