@@ -659,6 +659,12 @@ class MainActivity : AppCompatActivity() {
             startService(Intent(this, PxeService::class.java).setAction(PxeService.ACTION_STOP))
             return
         }
+        // U盘模式把手机的 USB 口模拟成存储设备，网卡的 PXE 也走同一个口，两个不能同时跑
+        if (usbAliveCache) {
+            LogStore.log("禁止启动 PXE：U盘模式正在占用 USB 口")
+            toast("U盘模式正在占用 USB 口，先「停止 U盘模式」再启动 PXE", true)
+            return
+        }
         // 内层硬校验：网卡不可用/未检测时拒绝启动（防 UI 状态异常绕过按钮禁用）
         if (currentCompat?.isOkForPxe != true) {
             LogStore.log("禁止启动：${currentCompat?.hintText ?: "未检测到可用有线网卡"}")
@@ -862,25 +868,6 @@ class MainActivity : AppCompatActivity() {
         binding.btnUsbBoot.text = if (alive) "停止 U盘模式" else "U盘模式启动"
 
         val st = readUsbState()
-        val stateRow = binding.tvUsbState
-        when {
-            usbStarting -> {
-                stateRow.text = "启动中…"
-                stateRow.setTextColor(getColor(R.color.root_checking))
-            }
-            alive -> {
-                stateRow.text = "运行中"
-                stateRow.setTextColor(getColor(R.color.success))
-            }
-            usbLastError.isNotBlank() -> {
-                stateRow.text = "启动失败"
-                stateRow.setTextColor(getColor(R.color.danger))
-            }
-            else -> {
-                stateRow.text = "未启用"
-                stateRow.setTextColor(getColor(R.color.text_secondary))
-            }
-        }
 
         val hint = when {
             usbStarting -> "正在挂载 " + (if (name.isBlank()) "镜像" else name) + "，请稍候…"
@@ -890,8 +877,7 @@ class MainActivity : AppCompatActivity() {
                 "已挂载 " + img + "（只读" + mode + "，电脑上会多出一个可启动 U盘）"
             }
             usbLastError.isNotBlank() -> "失败原因：" + usbLastError
-            name.isBlank() -> ""
-            else -> "镜像：" + name + "  ·  在「U盘」页可更换"
+            else -> ""
         }
         if (hint.isBlank()) {
             binding.tvUsbBootHint.visibility = View.GONE
@@ -1934,7 +1920,7 @@ class MainActivity : AppCompatActivity() {
         binding.statusText.setTextColor(getColor(if (running || usbOn) R.color.success else R.color.text_primary))
         binding.statusHint.text = when {
             running -> "DHCP / TFTP / HTTP 已监听，等待目标机 PXE 请求"
-            usbOn -> "镜像已挂成只读设备，电脑上会多出一个可启动 U盘"
+            usbOn -> "镜像已挂成只读设备；要跑 PXE 请先停止 U盘模式"
             currentCompat?.isOkForPxe == true -> "点击下方按钮开始提供 PXE 服务"
             else -> "先解决 Root / 网卡问题再启动"
         }
@@ -1963,7 +1949,7 @@ class MainActivity : AppCompatActivity() {
             binding.startStopBtn.isEnabled = true
             binding.startStopBtn.alpha = 1.0f
         } else {
-            val ok = currentCompat?.isOkForPxe == true
+            val ok = currentCompat?.isOkForPxe == true && !usbAliveCache
             binding.startStopBtn.isEnabled = ok
             binding.startStopBtn.alpha = if (ok) 1.0f else 0.45f
         }
