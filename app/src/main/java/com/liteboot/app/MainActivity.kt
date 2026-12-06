@@ -1196,7 +1196,7 @@ class MainActivity : AppCompatActivity() {
 
     /** 把 UsbHelper 的英文错误码翻译成可执行的中文提示。 */
     private fun usbErrorText(code: String): String = when (code.substringBefore(':')) {
-        "host_mode" -> "手机的 USB 口现在是主机模式（插着 USB 网卡/OTG）。请拔掉网卡，用数据线把手机连到电脑，再点「启用」"
+        "host_mode" -> "USB 口仍是主机模式：已自动尝试切到设备模式但失败。请拔掉 USB 网卡/OTG，用数据线把手机连到电脑后再点「启用」"
         "gadget_unavailable" -> "系统里没有可用的 USB gadget 节点，当前 ROM 的内核可能不支持 mass_storage"
         "configfs_unavailable" -> "内核未开启 configfs 的 usb_gadget（该 ROM 不支持 U盘模式）"
         "config_unavailable" -> "gadget 的 configuration 不唯一，出于安全不自动操作"
