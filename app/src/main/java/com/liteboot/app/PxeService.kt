@@ -106,11 +106,11 @@ class PxeService : Service() {
                         .notify(notifId, buildNotification("PXE 运行中", text))
                 } catch (_: Exception) {
                 }
-                // 网卡断开连续 2 次（≈8 秒）就收工：一次读失败可能是接口刚好在重建，不急着停
+                // 连续 3 次（≈12 秒）都判到断开才收工：r8152 偶尔会自己重新枚举，一次抖动不算
                 val reason = NicWatch.reason(cfg.iface)
                 if (reason != null) {
                     lostStreak++
-                    if (lostStreak >= 2) {
+                    if (lostStreak >= 3) {
                         lostReason = reason
                         break
                     }
