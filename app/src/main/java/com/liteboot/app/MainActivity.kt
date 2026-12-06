@@ -59,6 +59,7 @@ class MainActivity : AppCompatActivity() {
     private fun usbStatePath() = File(filesDir, "usb_state")
     private val usbPoll = android.os.Handler(android.os.Looper.getMainLooper())
     private var nicLostNotified = false
+    private var nicLostStreak = 0
     private val usbPollTask = object : Runnable {
         override fun run() {
             refreshUsbStatus()
@@ -75,10 +76,18 @@ class MainActivity : AppCompatActivity() {
     private fun watchNicWhileRunning() {
         if (!AppState.running) {
             nicLostNotified = false
+            nicLostStreak = 0
             return
         }
         val iface = binding.ifaceInput.text.toString().trim().ifBlank { "eth0" }
-        val reason = NicWatch.reason(iface) ?: return
+        val reason = NicWatch.reason(iface)
+        if (reason == null) {
+            nicLostStreak = 0
+            return
+        }
+        // 2 秒一查，连续 3 次（≈6 秒）都断开才动作，避免 r8152 抖动误停
+        nicLostStreak++
+        if (nicLostStreak < 3) return
         AppState.running = false
         try {
             startService(Intent(this, PxeService::class.java).setAction(PxeService.ACTION_STOP))
@@ -134,6 +143,56 @@ class MainActivity : AppCompatActivity() {
         }
         // 选完立即落盘：不必等用户点「启动」，重启 App/重启手机后仍是上次的镜像
         persistQuietly()
+        // 选完就定最优引导方案：不用等点「启动」再猜
+        if (pendingField == 1 && path.endsWith(".iso", true)) autoRoutePicked(path)
+    }
+
+    /**
+     * 选完镜像后自动定「最优引导方案」，只看镜像结构，不做任何抽取（抽取留到启动时）。
+     *
+     * 判定顺序：
+     *  1. casper 布局（casper/vmlinuz + casper/initrd）→ Linux 内核直启，ISO 由 casper 用 url= 自取；
+     *  2. Ventoy 结构 PE → PXE 无解，直接引导用户改走 U 盘模式；
+     *  3. 含 wim 的 Windows / PE → wimboot（四件套在启动时抽）；
+     *  4. 其余 ISO → sanboot 直挂；
+     *  5. 非 .iso（img/raw/vhd）→ 按虚拟磁盘 sanboot。
+     *
+     * 判定结果同时写 bootType（iso / img）与 prefs 的 autoRoute，状态页「引导入口」直接显示。
+     */
+    private fun autoRoutePicked(path: String) {
+        val f = File(path)
+        if (!f.isFile) return
+        Thread {
+            val route = try {
+                decideRoute(f)
+            } catch (e: Exception) {
+                LogStore.log("自动识别引导方案失败：${e.javaClass.simpleName}: ${e.message}")
+                "ISO 直挂（sanboot）"
+            }
+            runOnUiThread {
+                val c = collectConfig()
+                c.bootType = if (f.name.endsWith(".iso", true)) "iso" else "img"
+                ConfigStore.save(this, c)
+                getSharedPreferences("pxe_config", Context.MODE_PRIVATE)
+                    .edit().putString("autoRoute", route).apply()
+                LogStore.log("自动引导方案：${f.name} → $route")
+                updateUi()
+                refreshHome()
+                toast("自动方案：$route", true)
+            }
+        }.start()
+    }
+
+    /** 纯判路：不开抽取、不碰 UI，可在后台线程跑。 */
+    private fun decideRoute(f: File): String {
+        if (!f.name.endsWith(".iso", true)) return "虚拟磁盘直启（sanboot 当硬盘挂）"
+        if (LinuxBoot.detect(f) != null) return "Linux 内核直启（casper 走 HTTP 取 ISO）"
+        val probe = PeProbe.inspect(f)
+        return when {
+            probe.ventoy -> "PXE 不适用（Ventoy 结构），建议 U 盘模式"
+            probe.hasWim -> "Windows / PE（wimboot）"
+            else -> "ISO 直挂（sanboot）"
+        }
     }
 
     /** 只写配置、不校验不启动，用于「选完即记住」这类静默持久化。 */
@@ -767,6 +826,23 @@ class MainActivity : AppCompatActivity() {
             startService(Intent(this, PxeService::class.java).setAction(PxeService.ACTION_STOP))
         }
         Thread {
+            // 先按 casper 布局认 Linux live ISO：这类盘只能「内核 + initrd 直启，ISO 由 casper 用 url= 自己拉」。
+            // sanboot 只能到内核加载完，wimboot 也不适用，所以优先级最高，命中就不再抽 Windows 四件套。
+            val linux = try {
+                LinuxBoot.prepare(iso, { LogStore.log(it) })
+            } catch (e: Exception) {
+                LogStore.log("Linux 直启探测异常：${e.javaClass.simpleName}: ${e.message}")
+                null
+            }
+            if (linux != null) {
+                LogStore.log("引导路线=内核直启（Linux netboot），ISO 由 casper 走 HTTP 自取")
+                runOnUiThread {
+                    refreshHome()
+                    toast("已按 Linux 内核直启（${iso.name}）", true)
+                    startPxeServiceNow()
+                }
+                return@Thread
+            }
             val prep = try {
                 WinPayload.ensure(iso, dir) { LogStore.log(it) }
             } catch (e: Exception) {
@@ -1655,7 +1731,12 @@ class MainActivity : AppCompatActivity() {
         binding.homeArch.text = if (c.bootMode == "uefi") "UEFI (ipxe.efi)" else "BIOS (ipxe.pxe)"
         binding.homeBoot.text = when {
             c.menuOn -> "开机菜单（目标机现场选择）"
-            c.bootType == "iso" && c.imagePath.isNotBlank() -> "ISO：" + nameOf(c.imagePath)
+            c.bootType == "iso" && c.imagePath.isNotBlank() -> {
+                // 选完镜像自动判出的方案直接跟在后面，避免用户以为还是老的 sanboot
+                val auto = getSharedPreferences("pxe_config", Context.MODE_PRIVATE)
+                    .getString("autoRoute", "").orEmpty()
+                "ISO：" + nameOf(c.imagePath) + (if (auto.isNotBlank()) " · 自动：$auto" else "")
+            }
             c.bootType == "img" && c.imagePath.isNotBlank() ->
                 "虚拟磁盘：" + nameOf(c.imagePath) +
                         (if (c.bootMode == "uefi") "（UEFI 需 GPT/ESP）" else "") +
@@ -2229,6 +2310,7 @@ class MainActivity : AppCompatActivity() {
         refreshUsbStatus()
         LogStore.log("已选择镜像（${if (usb) "U盘" else "PXE"}）：${f.absolutePath}")
         toast("已选用 ${f.name}")
+        if (!usb) autoRoutePicked(f.absolutePath)
     }
 
     private fun dateText(t: Long): String =

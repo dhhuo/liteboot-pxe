@@ -58,6 +58,33 @@ object LinuxBoot {
     /** 抽取目录：放 App 私有区，root 进程能读，也不会被 U 盘模式/清理工具碰到。 */
     fun dir(): File = File("/data/user/0/com.liteboot.app/files/linuxboot")
 
+    /** 探测到的 casper 布局路径。 */
+    data class Layout(val kernelPath: String, val initrdPath: String)
+
+    /**
+     * 只看 ISO 目录结构判断是不是 casper 布局，不落盘。
+     * 选镜像时用它秒判「这份盘该走内核直启还是 wimboot / sanboot」。
+     */
+    fun detect(iso: File): Layout? {
+        if (!iso.isFile || iso.length() <= 0) return null
+        val image = try {
+            DiscImage.open(iso)
+        } catch (e: Exception) {
+            return null
+        }
+        try {
+            val k = KERNELS.firstOrNull { p -> runCatching { image.find(p) }.getOrNull()?.isNotEmpty() == true }
+                ?: return null
+            val i = INITRDS.firstOrNull { p -> runCatching { image.find(p) }.getOrNull()?.isNotEmpty() == true }
+                ?: return null
+            return Layout(k, i)
+        } catch (e: Exception) {
+            return null
+        } finally {
+            runCatching { image.close() }
+        }
+    }
+
     /**
      * 探测并（按需）抽取 [iso] 里的内核与 initrd。
      *
