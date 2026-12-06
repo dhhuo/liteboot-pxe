@@ -67,9 +67,17 @@ object RootHelper {
             log("模式: ProxyDHCP（不分地址，只给 PXE 客户端下发引导；IP 由局域网 DHCP 分配）")
         }
 
+        // Linux live ISO（Ubuntu casper）：把 ISO 里的内核与 initrd 抽出来走 kernel 直启，
+        // 因为 sanboot 只把 ISO 以 INT13/EFI 块设备交给固件，内核起来后读不到，casper 必然失败。
+        var linux: LinuxBoot.Prepared? = null
+        if (cfg.bootType == "iso" && cfg.imagePath.isNotBlank()) {
+            val img = File(cfg.imagePath)
+            if (img.isFile) linux = LinuxBoot.prepare(img, log)
+        }
+
         // 预生成 iPXE 引导脚本到 TFTP 目录：iPXE 二次 DHCP 拿到 boot.ipxe 后从 TFTP 下载执行
         try {
-            File(tftpDir, "boot.ipxe").writeText(buildBootScript(cfg), Charsets.UTF_8)
+            File(tftpDir, "boot.ipxe").writeText(buildBootScript(cfg, linux), Charsets.UTF_8)
             log(if (cfg.menuOn) "TFTP: 已生成 boot.ipxe（引导菜单，超时 ${cfg.menuTimeout}ms）"
                 else "TFTP: 已生成 boot.ipxe（直接引导 ${cfg.bootType}）")
         } catch (e: Exception) {
@@ -79,7 +87,7 @@ object RootHelper {
         val pid = myPid()
         log("Root Helper 启动 (pid=$pid)")
 
-        val bootScriptProvider = { buildBootScript(cfg) }
+        val bootScriptProvider = { buildBootScript(cfg, linux) }
         val dhcp = DhcpServer({ cfg }, log, leasePath)
         var useIface = cfg.iface
         var eth0Mark = resolveMark(useIface)
@@ -111,6 +119,11 @@ object RootHelper {
         if (cfg.kernelPath.isNotBlank()) regs["kernel-" + basename(cfg.kernelPath)] = File(cfg.kernelPath)
         if (cfg.initrdPath.isNotBlank()) regs["initrd-" + basename(cfg.initrdPath)] = File(cfg.initrdPath)
         if (cfg.scriptPath.isNotBlank()) regs["script-" + basename(cfg.scriptPath)] = File(cfg.scriptPath)
+        // Linux 直启：抽出来的内核与 initrd 单独注册，文件名固定，脚本里直接引用
+        linux?.let {
+            regs[it.kernelUrlName] = it.kernel
+            regs[it.initrdUrlName] = it.initrd
+        }
         for ((k, f) in regs) {
             if (f.exists() && f.isFile) {
                 http.register(k, f)
@@ -426,8 +439,8 @@ object RootHelper {
     }
 
     /** 生成 iPXE 引导脚本：菜单模式走 buildMenuScript，否则直接引导配置目标。 */
-    private fun buildBootScript(cfg: ServerConfig): String =
-        if (cfg.menuOn) buildMenuScript(cfg) else buildDirectScript(cfg)
+    private fun buildBootScript(cfg: ServerConfig, linux: LinuxBoot.Prepared? = null): String =
+        if (cfg.menuOn) buildMenuScript(cfg, linux) else buildDirectScript(cfg, linux)
 
     /**
      * 引导菜单（参考 netboot.xyz 的「一次引导、现场选」）。
@@ -438,7 +451,7 @@ object RootHelper {
      * - 固定提供 iPXE Shell：链路出问题时可直接敲 dhcp / ifstat / ping 定位，不必改固件重编；
      * - 标签全部使用 ASCII：iPXE 的 BIOS/EFI 控制台没有中文字库，中文会显示为乱码。
      */
-    private fun buildMenuScript(cfg: ServerConfig): String {
+    private fun buildMenuScript(cfg: ServerConfig, linux: LinuxBoot.Prepared? = null): String {
         val base = "http://${cfg.ip}:${cfg.httpPort}"
         val hasWin = winPayloadReady(cfg)
         val isoFile = cfg.imagePath.takeIf { it.isNotBlank() }?.let { File(it) }?.takeIf { it.isFile }
@@ -458,6 +471,12 @@ object RootHelper {
 
         var def = ""
         sb.append("item --gap --      --- Install ---\n")
+        if (isoFile != null && linux != null) {
+            // Linux live ISO 首选内核直启：同一份 ISO 交给 sanboot 只能走到内核加载完，
+            // 之后 casper 找不到 live 介质，必然失败。
+            sb.append("item lin     Linux Netboot: ${labelOf(isoFile.name)}\n")
+            def = "lin"
+        }
         if (hasWin) {
             sb.append("item win     Windows Setup (wimboot)\n")
             if (def.isEmpty()) def = "win"
@@ -467,7 +486,7 @@ object RootHelper {
         if (isoFile != null) {
             // 同一份镜像文件按扩展名区分说法：.iso 当光盘挂，其余（img/raw/vhd…）当硬盘挂。
             val disk = !isIsoName(isoFile.name)
-            val kind = if (disk) "Boot Disk Image" else "Boot ISO"
+            val kind = if (disk) "Boot Disk Image" else "Boot ISO (sanboot)"
             sb.append("item iso     $kind: ${labelOf(isoFile.name)}\n")
             if (def.isEmpty()) def = "iso"
         } else {
@@ -508,6 +527,16 @@ object RootHelper {
             sb.append("initrd -n bcd      \${base}/images/bcd      bcd\n")
             sb.append("initrd -n boot.sdi \${base}/images/boot-sdi boot.sdi\n")
             sb.append("initrd -n boot.wim \${base}/images/boot-wim boot.wim\n")
+            sb.append("boot || goto failed\n\n")
+        }
+
+        // ---- Linux live ISO（内核 + initrd 直启，ISO 由 casper 自己走 HTTP 拉）----
+        if (isoFile != null && linux != null) {
+            sb.append(":lin\n")
+            sb.append("echo Loading Linux kernel: ${labelOf(isoFile.name)} ...\n")
+            sb.append("kernel \${base}/images/${linux.kernelUrlName} ${linux.kernelTrailer} ")
+                .append(linux.casperArgs(base, "image-${isoFile.name}", cfg.bootArgs)).append("\n")
+            sb.append("initrd \${base}/images/${linux.initrdUrlName}\n")
             sb.append("boot || goto failed\n\n")
         }
 
@@ -594,11 +623,22 @@ object RootHelper {
     }
 
     /** 非菜单模式：直接引导配置里的单一目标（v2.5 行为）。 */
-    private fun buildDirectScript(cfg: ServerConfig): String {
+    private fun buildDirectScript(cfg: ServerConfig, linux: LinuxBoot.Prepared? = null): String {
         val base = "http://${cfg.ip}:${cfg.httpPort}"
         val sb = StringBuilder("#!ipxe\nset base $base\n")
         when (cfg.bootType) {
             "iso" -> {
+                val isoName = basename(cfg.imagePath)
+                if (linux != null) {
+                    // Linux live ISO：内核 + initrd 由 iPXE 直接下发，ISO 交给 casper 用 url= 自己拉。
+                    // sanboot 对这类盘只能到「内核加载完」，之后必定找不到 live 介质。
+                    sb.append("echo Booting Linux live ISO: $isoName ...\n")
+                    sb.append("kernel \${base}/images/${linux.kernelUrlName} ${linux.kernelTrailer} ")
+                        .append(linux.casperArgs(base, "image-$isoName", cfg.bootArgs)).append("\n")
+                    sb.append("initrd \${base}/images/${linux.initrdUrlName}\n")
+                    sb.append("boot\n")
+                    return sb.toString()
+                }
                 val hasWin = winPayloadReady(cfg)
                 if (hasWin) {
                     // Windows 安装盘必须走 wimboot：挂载 ISO（sanboot）无法启动 WinPE。
