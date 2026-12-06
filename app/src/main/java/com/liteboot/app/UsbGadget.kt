@@ -30,6 +30,7 @@ class UsbGadget(
         File("/sys/kernel/config/usb_gadget"),
     ),
     private val udcRoot: File = File("/sys/class/udc"),
+    private val roleRoot: File = File("/sys/class/usb_role"),
     private val stateFile: File,
 ) {
 
@@ -43,6 +44,9 @@ class UsbGadget(
     )
 
     private val funcName = "mass_storage.pxe"
+
+    /** 本次是不是我们自己把 USB 口从 host 切成 device 的（决定恢复时要不要切回 host）。 */
+    @Volatile private var roleForcedByUs = false
 
     /** 平台预置的 adb 功能与它在 configuration 里的链接名（本 ROM 为 ffs.adb / f1）。 */
     private val adbFuncName = "ffs.adb"
@@ -64,10 +68,10 @@ class UsbGadget(
 
     /** 能力探测：返回空串表示可用，否则返回错误码。 */
     fun probe(): String = try {
-        val real = udcControllerNames().filter { !it.startsWith("dummy_udc") }
-        if (real.isEmpty()) {
-            // 只有 dummy_udc：USB 口当前处于主机模式（插着网卡 / U 盘），无法作为设备被电脑识别
-            "host_mode"
+        // 插着 USB 网卡时控制器在 host 角色、只暴露 dummy_udc；这种情况我们能自己切成 device，
+        // 所以不再当成“不可用”，只有连角色开关都没有才算真不支持。
+        if (realUdCs().isEmpty()) {
+            if (!canSwitchRole()) "host_mode" else ""
         } else {
             resolve()
             ""
@@ -95,6 +99,12 @@ class UsbGadget(
             }
         }
         sb.append("udc=[${udcControllerNames().joinToString(",")}]")
+        // 角色开关到底是「没有」还是「看不见」，日志里要能区分开
+        val names = roleRoot.list()?.joinToString(",") ?: "null"
+        val node = File(roleRoot, knownRoleSwitchNames[0])
+        val role = File(node, "role")
+        sb.append("; roleRoot=${roleRoot.absolutePath}(exists=${roleRoot.exists()},list=$names)")
+        sb.append("; roleNode=$node(dir=${node.isDirectory},roleFile=${role.isFile},read=${role.canRead()},write=${role.canWrite()})")
         return sb.toString()
     }
 
@@ -139,6 +149,15 @@ class UsbGadget(
         if (stateFile.exists()) {
             val fails = restore(log)
             if (fails.isNotEmpty()) throw UsbException("restore_failed", "上次状态清理失败：${fails.joinToString()}")
+        }
+
+        // 插着 USB 网卡时控制器在 host 角色，内核只暴露 dummy_udc，绑 gadget 会报 host_mode。
+        // 这里先自己把角色切成 device（切完 eth0 会消失，正好由「模式互斥」保证 PXE 已停）。
+        if (!ensureDeviceRole(log)) {
+            throw UsbException(
+                "host_mode",
+                "USB 口仍处于主机模式：请拔掉 USB 网卡/OTG 设备，用数据线把手机连到电脑后再试"
+            )
         }
 
         val ctx = resolve()
@@ -203,6 +222,14 @@ class UsbGadget(
         // 4. 把产品 ID 换回原值（不然电脑侧会当成另一台设备），再把平台组合绑回去
         step("pid") { restoreProduct(s) }
         step("rebind") { rebindTolerant(s) }
+
+        // 5. 是我们把口子切成 device 的，就切回 host，让 r8152 网卡重新枚举（PXE 要 eth0）
+        if (s.roleForced) {
+            step("role_host") {
+                if (!switchRole("host")) throw UsbException("role_restore_failed", "切回主机模式失败")
+            }
+            if (fails.isEmpty()) log("USB: 已切回主机模式，网卡重新插上即可继续 PXE")
+        }
 
         if (fails.isEmpty()) {
             stateFile.delete()
@@ -327,6 +354,76 @@ class UsbGadget(
 
     private fun udcControllerNames(): List<String> = udcRoot.listFiles().orEmpty().map { it.name }
 
+    /** 真实设备控制器（排除内核占位的 dummy_udc），主机模式下列表里只剩 dummy。 */
+    private fun realUdCs(): List<String> = udcControllerNames().filter { !it.startsWith("dummy_udc") }
+
+    /** 有 usb_role 开关就能自己把 USB 口从主机切成设备。 */
+    private fun canSwitchRole(): Boolean = roleNodes().isNotEmpty()
+
+    /**
+     * usb_role 开关节点。
+     *
+     * 部分 ROM / SELinux 策略下 helper 进程无法对 /sys/class/usb_role 做 readdir（listFiles 返回空），
+     * 但按名字访问是允许的，所以列表为空时退回已知节点名，别把「能切」误判成「不支持」。
+     */
+    private fun roleNodes(): List<File> {
+        val found = roleRoot.listFiles().orEmpty().filter { File(it, "role").isFile }
+        if (found.isNotEmpty()) return found
+        val names: List<String> = roleRoot.list().orEmpty().toList() + knownRoleSwitchNames
+        return names.map { File(roleRoot, it) }.filter { File(it, "role").isFile }
+    }
+
+    private val knownRoleSwitchNames = listOf(
+        "a600000.ssusb-role-switch",
+        "a600000.dwc3-role-switch",
+    )
+
+    private fun switchRole(role: String): Boolean {
+        var ok = false
+        roleNodes().forEach { node ->
+            val f = File(node, "role")
+            if (read(f) == role) {
+                ok = true
+                return@forEach
+            }
+            runCatching { write(f, role) }
+            if (read(f) == role) ok = true
+        }
+        return ok
+    }
+
+    /**
+     * 确保 USB 口处于设备模式（能当 U 盘被电脑识别）。
+     *
+     * 真机（K20 Pro / dwc3）实测：插着 r8152 网卡时控制器是 host 角色，`/sys/class/udc` 里只有
+     * dummy_udc.0，此时绑 gadget 直接报 host_mode。往 usb_role 的 role 节点写 device
+     * 可以让控制器重新注册 a600000.dwc3，代价是 eth0 立刻消失。
+     * 因为两种模式本来就互斥（PXE 已停），这个代价正好可以接受。
+     */
+    private fun ensureDeviceRole(log: (String) -> Unit): Boolean {
+        if (realUdCs().isNotEmpty()) return true
+        if (!canSwitchRole()) {
+            log("USB: 内核没有 usb_role 开关，只能靠拔掉 OTG 设备让控制器进设备模式")
+            return false
+        }
+        log("USB: USB 口当前是主机模式（插着网卡/OTG），尝试切到设备模式…")
+        if (!switchRole("device")) {
+            log("USB: 角色切换被内核拒绝（可能是 OTG ID 引脚强制主机模式）")
+            return false
+        }
+        for (i in 1..10) {
+            Thread.sleep(500)
+            val udcs = realUdCs()
+            if (udcs.isNotEmpty()) {
+                roleForcedByUs = true
+                log("USB: 已切到设备模式（第 ${i * 0.5}s），控制器=${udcs.joinToString(",")}")
+                return true
+            }
+        }
+        log("USB: 已写 device 但 5 秒内没出现设备控制器")
+        return false
+    }
+
     /** 把 idProduct 换回原始值（仅在解绑状态可写）。 */
     private fun restoreProduct(s: St) {
         val node = File(s.gadget, "idProduct")
@@ -415,6 +512,7 @@ class UsbGadget(
         val cdrom: Boolean,
         val func: String,
         val origProduct: String,
+        val roleForced: Boolean = false,
     )
 
     private fun writeState(ctx: Ctx, image: String, cdrom: Boolean, origProduct: String) {
@@ -430,6 +528,7 @@ class UsbGadget(
                     "cdrom=${if (cdrom) 1 else 0}",
                     "func=$funcName",
                     "origProduct=$origProduct",
+                    "roleForced=${if (roleForcedByUs) 1 else 0}",
                 ).joinToString("\n").toByteArray()
             )
             out.fd.sync()
@@ -459,6 +558,7 @@ class UsbGadget(
             cdrom = m["cdrom"] == "1",
             func = func,
             origProduct = m["origProduct"] ?: "0x4ee7",
+            roleForced = m["roleForced"] == "1",
         )
     }
 

@@ -20,8 +20,8 @@ android {
         applicationId = "com.liteboot.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 5
-        versionName = "1.2.2"
+        versionCode = 8
+        versionName = "1.2.5"
     }
 
     signingConfigs {
