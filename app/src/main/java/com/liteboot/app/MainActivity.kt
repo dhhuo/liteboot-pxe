@@ -58,11 +58,37 @@ class MainActivity : AppCompatActivity() {
     private fun usbStopPath() = File(filesDir, "usb_helper.stop")
     private fun usbStatePath() = File(filesDir, "usb_state")
     private val usbPoll = android.os.Handler(android.os.Looper.getMainLooper())
+    private var nicLostNotified = false
     private val usbPollTask = object : Runnable {
         override fun run() {
             refreshUsbStatus()
             refreshHomeUsbBtn()
+            watchNicWhileRunning()
             usbPoll.postDelayed(this, 2000)
+        }
+    }
+
+    /**
+     * 服务在跑时每 2 秒盯一眼有线网卡：网卡被拔掉/链路断了就当面把状态切回「未启动」，
+     * 服务侧也有一套同样的判断（PxeService 里），两边谁先发现都能收干净。
+     */
+    private fun watchNicWhileRunning() {
+        if (!AppState.running) {
+            nicLostNotified = false
+            return
+        }
+        val iface = binding.ifaceInput.text.toString().trim().ifBlank { "eth0" }
+        val reason = NicWatch.reason(iface) ?: return
+        AppState.running = false
+        try {
+            startService(Intent(this, PxeService::class.java).setAction(PxeService.ACTION_STOP))
+        } catch (_: Exception) {
+        }
+        updateUi()
+        if (!nicLostNotified) {
+            nicLostNotified = true
+            LogStore.log("$reason，已自动停止 PXE 服务")
+            toast("$reason，PXE 已自动停止", true)
         }
     }
 
@@ -290,6 +316,11 @@ class MainActivity : AppCompatActivity() {
         binding.rowClients.setOnClickListener { openClientPanel() }
         binding.tabClients.setOnClickListener { selectTab(TAB_CLIENTS) }
         binding.clientClearBtn.setOnClickListener { clearClients() }
+        binding.btnClientRefresh.setOnClickListener {
+            renderClients()
+            refreshClientBadge()
+            toast("已刷新客户端列表")
+        }
         binding.exportLogBtn.setOnClickListener { exportLogFile() }
         selectTab(TAB_STATUS)
         // 通知栏点进来 / 调试：--ez clients true 直接打开客户端页
