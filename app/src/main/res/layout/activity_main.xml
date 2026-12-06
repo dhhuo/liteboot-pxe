@@ -110,6 +110,16 @@
                         android:textSize="13sp"
                         android:layout_marginTop="6dp" />
 
+                    <TextView
+                        android:id="@+id/statusImage"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:visibility="gone"
+                        android:text=""
+                        android:textColor="@color/text_primary"
+                        android:textSize="13sp"
+                        android:layout_marginTop="6dp" />
+
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"

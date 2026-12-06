@@ -1920,14 +1920,14 @@ class MainActivity : AppCompatActivity() {
 
         // 顶栏徽标 + 状态页大标题
         binding.topBadge.text = when {
-            running -> "运行中"
-            usbOn -> "U盘模式"
+            running -> "PXE 运行中"
+            usbOn -> "U盘运行中"
             else -> "未启动"
         }
         binding.topBadge.setTextColor(getColor(if (running || usbOn) R.color.success else R.color.text_secondary))
 
         binding.statusText.text = when {
-            running -> getString(R.string.status_running)
+            running -> "PXE 模式运行中"
             usbOn -> "U盘模式运行中"
             else -> getString(R.string.status_stopped)
         }
@@ -1937,6 +1937,24 @@ class MainActivity : AppCompatActivity() {
             usbOn -> "镜像已挂成只读设备，电脑上会多出一个可启动 U盘"
             currentCompat?.isOkForPxe == true -> "点击下方按钮开始提供 PXE 服务"
             else -> "先解决 Root / 网卡问题再启动"
+        }
+
+        // 运行中把「当前模式正在用的镜像」明写出来：PXE 看 PXE 镜像，U盘模式看 U盘镜像，
+        // 免得两处各自记住一个镜像时看不出到底在挂哪个。
+        val modePath = when {
+            running -> binding.imagePathInput.text.toString().trim()
+            usbOn -> binding.usbImageInput.text.toString().trim()
+            else -> ""
+        }
+        if (modePath.isBlank()) {
+            binding.statusImage.visibility = View.GONE
+        } else {
+            val tag = if (running) "PXE 镜像" else "U盘镜像"
+            val f = File(modePath)
+            val size = if (f.isFile) "  ·  ${fmtSize(f.length())}" else "  ·  文件已失效"
+            binding.statusImage.text = "$tag：${f.name}$size"
+            binding.statusImage.setTextColor(getColor(if (f.isFile) R.color.text_primary else R.color.danger))
+            binding.statusImage.visibility = View.VISIBLE
         }
 
         binding.startStopBtn.text = getString(if (running) R.string.stop else R.string.start)
