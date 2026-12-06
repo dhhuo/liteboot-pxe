@@ -43,6 +43,10 @@ class PxeServer(private val appContext: Context) {
         log("开始配置接口 ${cfg.iface}")
         val netRes = NetConfig.configure(cfg)
         netRes.messages.forEach { log(it) }
+        if (cfg.dhcpMode == "proxy" && cfg.ip.startsWith("192.168.66.")) {
+            log("提示: ProxyDHCP 模式下本机 IP 要与局域网路由器同网段（当前 ${cfg.ip} 像独立组网地址），" +
+                "否则客户端拿到了 IP 也找不到这台引导服务器。")
+        }
 
         // 2) 准备 TFTP 目录，复制内置 iPXE（root 进程直接读该目录）
         try {
@@ -102,7 +106,8 @@ class PxeServer(private val appContext: Context) {
         running = true
         AppState.running = true
         startLogTail()
-        log("PXE 服务启动完成（root 模式）：接口=${cfg.iface} IP=${cfg.ip} HTTP端口=${cfg.httpPort} 引导=${cfg.bootFile()}")
+        log("PXE 服务启动完成（root 模式）：接口=${cfg.iface} IP=${cfg.ip} HTTP端口=${cfg.httpPort} " +
+            "DHCP=${if (cfg.dhcpMode == "proxy") "ProxyDHCP（只下发引导）" else "完整 DHCP（自己分地址）"} 引导=${cfg.bootFile()}")
         return ""
     }
 
@@ -175,6 +180,7 @@ class PxeServer(private val appContext: Context) {
             "menuOn=${if (c.menuOn) "1" else "0"}",
             "menuTimeout=${c.menuTimeout}",
             "macWhitelist=${c.macWhitelist}",
+            "dhcpMode=${c.dhcpMode}",
             "sessionPath=${File(appContext.filesDir, "clients.txt").absolutePath}",
             "leasePath=${File(appContext.filesDir, "leases.txt").absolutePath}",
             "probePath=${File(appContext.filesDir, "dhcp_probe.txt").absolutePath}",

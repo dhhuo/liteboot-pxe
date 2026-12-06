@@ -110,31 +110,15 @@
                         android:textSize="13sp"
                         android:layout_marginTop="6dp" />
 
-                    <LinearLayout
+                    <TextView
+                        android:id="@+id/statusImage"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:orientation="horizontal"
-                        android:gravity="center_vertical"
-                        android:layout_marginTop="12dp">
-
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="U盘模式"
-                            android:textColor="@color/text_secondary"
-                            android:textSize="13sp" />
-
-                        <TextView
-                            android:id="@+id/tvUsbState"
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:gravity="end"
-                            android:text="未启用"
-                            android:textColor="@color/text_secondary"
-                            android:textStyle="bold"
-                            android:textSize="13sp" />
-                    </LinearLayout>
+                        android:visibility="gone"
+                        android:text=""
+                        android:textColor="@color/text_primary"
+                        android:textSize="13sp"
+                        android:layout_marginTop="6dp" />
 
                     <com.google.android.material.button.MaterialButton
                         style="@style/GlassButton"
@@ -440,6 +424,27 @@
                     android:layout_marginTop="8dp"
                     android:hint="菜单自动引导超时（毫秒，默认 15000）"
                     android:inputType="number" />
+
+                <TextView
+                    style="@style/SectionTitle"
+                    android:layout_marginTop="16dp"
+                    android:text="DHCP 模式" />
+
+                <androidx.appcompat.widget.SwitchCompat
+                    android:id="@+id/switchProxy"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:checked="false"
+                    android:text="仅作 PXE 代理（ProxyDHCP，不分地址）" />
+
+                <TextView
+                    android:id="@+id/proxyHint"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:textSize="12sp"
+                    android:textColor="@color/text_secondary"
+                    android:text="关闭：本机就是 DHCP 服务器，自己分地址（手机直连电脑、独立组网）\n开启：地址交给局域网已有的路由器，本机只在 DHCP 应答里补「引导文件名 + TFTP 地址」，插在别人家网络里也不打架。开启后本机 IP 必须与路由器同网段，例如路由器 192.168.1.1，这里就填 192.168.1.50 / 255.255.255.0，地址池可留空。" />
 
                 <TextView
                     style="@style/SectionTitle"
@@ -973,6 +978,19 @@
                     android:textColor="@color/text_primary"
                     android:textSize="16sp"
                     android:paddingStart="4dp" />
+
+                <com.google.android.material.button.MaterialButton
+                    style="@style/OutlinedTextBtn"
+                    android:layout_height="34dp"
+                    android:minWidth="0dp"
+                    android:paddingStart="12dp"
+                    android:paddingEnd="12dp"
+                    android:insetTop="0dp"
+                    android:insetBottom="0dp"
+                    android:textSize="12sp"
+                    android:layout_marginEnd="8dp"
+                    android:id="@+id/btnClientRefresh"
+                    android:text="刷新" />
 
                 <com.google.android.material.button.MaterialButton
                     style="@style/OutlinedTextBtn"

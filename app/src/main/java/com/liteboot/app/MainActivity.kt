@@ -58,11 +58,46 @@ class MainActivity : AppCompatActivity() {
     private fun usbStopPath() = File(filesDir, "usb_helper.stop")
     private fun usbStatePath() = File(filesDir, "usb_state")
     private val usbPoll = android.os.Handler(android.os.Looper.getMainLooper())
+    private var nicLostNotified = false
+    private var nicLostStreak = 0
     private val usbPollTask = object : Runnable {
         override fun run() {
             refreshUsbStatus()
             refreshHomeUsbBtn()
+            watchNicWhileRunning()
             usbPoll.postDelayed(this, 2000)
+        }
+    }
+
+    /**
+     * 服务在跑时每 2 秒盯一眼有线网卡：网卡被拔掉/链路断了就当面把状态切回「未启动」，
+     * 服务侧也有一套同样的判断（PxeService 里），两边谁先发现都能收干净。
+     */
+    private fun watchNicWhileRunning() {
+        if (!AppState.running) {
+            nicLostNotified = false
+            nicLostStreak = 0
+            return
+        }
+        val iface = binding.ifaceInput.text.toString().trim().ifBlank { "eth0" }
+        val reason = NicWatch.reason(iface)
+        if (reason == null) {
+            nicLostStreak = 0
+            return
+        }
+        // 2 秒一查，连续 3 次（≈6 秒）都断开才动作，避免 r8152 抖动误停
+        nicLostStreak++
+        if (nicLostStreak < 3) return
+        AppState.running = false
+        try {
+            startService(Intent(this, PxeService::class.java).setAction(PxeService.ACTION_STOP))
+        } catch (_: Exception) {
+        }
+        updateUi()
+        if (!nicLostNotified) {
+            nicLostNotified = true
+            LogStore.log("$reason，已自动停止 PXE 服务")
+            toast("$reason，PXE 已自动停止", true)
         }
     }
 
@@ -108,6 +143,56 @@ class MainActivity : AppCompatActivity() {
         }
         // 选完立即落盘：不必等用户点「启动」，重启 App/重启手机后仍是上次的镜像
         persistQuietly()
+        // 选完就定最优引导方案：不用等点「启动」再猜
+        if (pendingField == 1 && path.endsWith(".iso", true)) autoRoutePicked(path)
+    }
+
+    /**
+     * 选完镜像后自动定「最优引导方案」，只看镜像结构，不做任何抽取（抽取留到启动时）。
+     *
+     * 判定顺序：
+     *  1. casper 布局（casper/vmlinuz + casper/initrd）→ Linux 内核直启，ISO 由 casper 用 url= 自取；
+     *  2. Ventoy 结构 PE → PXE 无解，直接引导用户改走 U 盘模式；
+     *  3. 含 wim 的 Windows / PE → wimboot（四件套在启动时抽）；
+     *  4. 其余 ISO → sanboot 直挂；
+     *  5. 非 .iso（img/raw/vhd）→ 按虚拟磁盘 sanboot。
+     *
+     * 判定结果同时写 bootType（iso / img）与 prefs 的 autoRoute，状态页「引导入口」直接显示。
+     */
+    private fun autoRoutePicked(path: String) {
+        val f = File(path)
+        if (!f.isFile) return
+        Thread {
+            val route = try {
+                decideRoute(f)
+            } catch (e: Exception) {
+                LogStore.log("自动识别引导方案失败：${e.javaClass.simpleName}: ${e.message}")
+                "ISO 直挂（sanboot）"
+            }
+            runOnUiThread {
+                val c = collectConfig()
+                c.bootType = if (f.name.endsWith(".iso", true)) "iso" else "img"
+                ConfigStore.save(this, c)
+                getSharedPreferences("pxe_config", Context.MODE_PRIVATE)
+                    .edit().putString("autoRoute", route).apply()
+                LogStore.log("自动引导方案：${f.name} → $route")
+                updateUi()
+                refreshHome()
+                toast("自动方案：$route", true)
+            }
+        }.start()
+    }
+
+    /** 纯判路：不开抽取、不碰 UI，可在后台线程跑。 */
+    private fun decideRoute(f: File): String {
+        if (!f.name.endsWith(".iso", true)) return "虚拟磁盘直启（sanboot 当硬盘挂）"
+        if (LinuxBoot.detect(f) != null) return "Linux 内核直启（casper 走 HTTP 取 ISO）"
+        val probe = PeProbe.inspect(f)
+        return when {
+            probe.ventoy -> "PXE 不适用（Ventoy 结构），建议 U 盘模式"
+            probe.hasWim -> "Windows / PE（wimboot）"
+            else -> "ISO 直挂（sanboot）"
+        }
     }
 
     /** 只写配置、不校验不启动，用于「选完即记住」这类静默持久化。 */
@@ -281,13 +366,20 @@ class MainActivity : AppCompatActivity() {
         binding.tabSettings.setOnClickListener { selectTab(TAB_SETTINGS) }
         binding.rowTheme.setOnClickListener { showThemePicker() }
         binding.rowNic.setOnClickListener { showNicSupport() }
-        binding.btnNicRefresh.setOnClickListener { refreshNicList() }
+        // 「重新检测网卡」不只是刷新列表：网卡可能换了、IP 可能变了或掉成空，
+        // 走 detectAndFill 才能把 IP/掩码/网关/地址池一并同步过来。
+        binding.btnNicRefresh.setOnClickListener { detectAndFill() }
         binding.rowLog.setOnClickListener { openLogPanel() }
         binding.rowAbout.setOnClickListener { showAbout() }
         binding.logBackBtn.setOnClickListener { closeLogPanel() }
         binding.rowClients.setOnClickListener { openClientPanel() }
         binding.tabClients.setOnClickListener { selectTab(TAB_CLIENTS) }
         binding.clientClearBtn.setOnClickListener { clearClients() }
+        binding.btnClientRefresh.setOnClickListener {
+            renderClients()
+            refreshClientBadge()
+            toast("已刷新客户端列表")
+        }
         binding.exportLogBtn.setOnClickListener { exportLogFile() }
         selectTab(TAB_STATUS)
         // 通知栏点进来 / 调试：--ez clients true 直接打开客户端页
@@ -379,6 +471,39 @@ class MainActivity : AppCompatActivity() {
      * 自动探测有线网卡并回填配置；探测后做 PXE 兼容性检测，不可用则禁止启动。
      * [silent] 为 true 时只更新界面和日志，不弹任何 toast / 提示框（启动时用，避免每次开 App 都被网卡提示打断）。
      */
+    /**
+     * 网卡地址 → 配置同步（重新检测网卡、切换出口网卡都走这里）。
+     *
+     * - 有可用 IPv4：IP / 掩码 / 网关 / 地址池全部跟着网卡走，
+     *   避免换了网络、地址变了还拿旧 IP 起服务；
+     * - 没有 IP，或只有 169.254.x.x 链路本地（OTG 网卡刚插上、路由器还没发地址）：
+     *   直接覆盖成默认独立组网地址，启动时由 root 配上去，不留过期的旧值。
+     *
+     * 返回一句人话说明，供日志和 toast 用。
+     */
+    private fun syncConfigFromNic(ifName: String, ip: String, prefixLen: Int, gateway: String?): String {
+        val defaultIp = "192.168.66.1"
+        val defaultMask = "255.255.255.0"
+        val usable = Regex("^\\d{1,3}(\\.\\d{1,3}){3}$").matches(ip) && !ip.startsWith("169.254.")
+        return if (usable) {
+            val mask = EthAutoDetector.prefixToMask(prefixLen)
+            binding.ipInput.setText(ip)
+            binding.netmaskInput.setText(mask)
+            binding.gatewayInput.setText(gateway ?: ip)
+            val base = ip.substringBeforeLast('.')
+            binding.rangeInput.setText("$base.10-$base.200")
+            "$ifName 有 IP $ip/$prefixLen（掩码 $mask，网关 ${gateway ?: "-"}），配置已跟随网卡更新"
+        } else {
+            binding.ipInput.setText(defaultIp)
+            binding.netmaskInput.setText(defaultMask)
+            binding.gatewayInput.setText(defaultIp)
+            val base = defaultIp.substringBeforeLast('.')
+            binding.rangeInput.setText("$base.10-$base.200")
+            "$ifName 当前没有 IP，已改用默认地址 $defaultIp/$defaultMask，" +
+                "地址池 $base.10-$base.200，启动时自动配置"
+        }
+    }
+
     private fun detectAndFill(silent: Boolean = false) {
         LogStore.log("正在检测 root 权限与有线网卡…")
         Thread {
@@ -430,25 +555,13 @@ class MainActivity : AppCompatActivity() {
                 renderNicList(nics, pick?.ifName ?: savedIface)
                 if (pick != null) {
                     binding.ifaceInput.setText(pick.ifName)
-                    val mask = EthAutoDetector.prefixToMask(pick.prefixLen)
-                    if (pick.ipAddr.isNotBlank()) {
-                        binding.ipInput.setText(pick.ipAddr)
-                        binding.netmaskInput.setText(mask)
-                        binding.gatewayInput.setText(pick.gateway ?: pick.ipAddr)
-                        val base = pick.ipAddr.substringBeforeLast('.')
-                        binding.rangeInput.setText("$base.10-$base.200")
-                        LogStore.log(
-                            "自动识别有线网卡 ${pick.ifName}: IP=${pick.ipAddr} 掩码=$mask 网关=${pick.gateway ?: "-"}" +
-                                if (nics.size > 1) "（共 ${nics.size} 张，其余为备用）" else ""
-                        )
-                        if (!silent) toast(if (nics.size > 1) "已选 ${pick.ifName} 作 PXE 出口（共 ${nics.size} 张网卡）" else "已自动识别 ${pick.ifName}")
-                    } else {
-                        // 有 eth 但还没有 IP：保留用户已填的 IP/范围，启动时再配置
-                        if (binding.ipInput.text.isNullOrBlank()) binding.ipInput.setText("192.168.6.1")
-                        if (binding.rangeInput.text.isNullOrBlank()) binding.rangeInput.setText("192.168.6.10-192.168.6.200")
-                        if (binding.gatewayInput.text.isNullOrBlank()) binding.gatewayInput.setText(binding.ipInput.text)
-                        LogStore.log("检测到有线网卡 ${pick.ifName}（暂无 IP），启动时将配置为 ${binding.ipInput.text}")
-                    }
+                    val note = syncConfigFromNic(pick.ifName, pick.ipAddr, pick.prefixLen, pick.gateway)
+                    LogStore.log(
+                        "自动识别有线网卡 ${pick.ifName}：$note" +
+                            if (nics.size > 1) "（共 ${nics.size} 张，其余为备用）" else ""
+                    )
+                    persistQuietly()
+                    if (!silent) toast(note)
                     if (compat != null) {
                         binding.tvEthCompat.text = if (pick.ipAddr.isBlank()) {
                             compat.hintText + "（尚未配置 IP，启动时自动配置）"
@@ -548,6 +661,7 @@ class MainActivity : AppCompatActivity() {
         binding.scriptInput.setText(c.scriptPath)
         binding.switchMenu.isChecked = c.menuOn
         binding.menuTimeoutInput.setText(c.menuTimeout.toString())
+        binding.switchProxy.isChecked = c.dhcpMode == "proxy"
         binding.usbImageInput.setText(c.usbImagePath)
     }
 
@@ -576,6 +690,7 @@ class MainActivity : AppCompatActivity() {
         c.scriptPath = binding.scriptInput.text.toString().trim()
         c.menuOn = binding.switchMenu.isChecked
         c.menuTimeout = binding.menuTimeoutInput.text.toString().trim().toIntOrNull() ?: 15000
+        c.dhcpMode = if (binding.switchProxy.isChecked) "proxy" else "full"
         c.usbImagePath = binding.usbImageInput.text.toString().trim()
         return c
     }
@@ -634,6 +749,12 @@ class MainActivity : AppCompatActivity() {
             startService(Intent(this, PxeService::class.java).setAction(PxeService.ACTION_STOP))
             return
         }
+        // U盘模式把手机的 USB 口模拟成存储设备，网卡的 PXE 也走同一个口，两个不能同时跑
+        if (usbAliveCache) {
+            LogStore.log("禁止启动 PXE：U盘模式正在占用 USB 口")
+            toast("U盘模式正在占用 USB 口，先「停止 U盘模式」再启动 PXE", true)
+            return
+        }
         // 内层硬校验：网卡不可用/未检测时拒绝启动（防 UI 状态异常绕过按钮禁用）
         if (currentCompat?.isOkForPxe != true) {
             LogStore.log("禁止启动：${currentCompat?.hintText ?: "未检测到可用有线网卡"}")
@@ -662,8 +783,12 @@ class MainActivity : AppCompatActivity() {
     }
 
     /**
-     * 启动前把 Windows 启动文件备齐：缺 bootmgr / BCD / boot.sdi / boot.wim 时
-     * 直接从用户选的 ISO 里抽（见 WinPayload），抽完再拉起服务；不需要就原样启动。
+     * 启动前准备引导载荷：Windows 安装盘 / 第三方 PE 抽齐四件套走 wimboot，
+     * 其余镜像（Linux 安装盘、系统盘、PE 结构异常）照样启动，由 helper 走 sanboot。
+     *
+     * 关键点：这里不再「抽不到就中止」。以前非标准结构 ISO 因为缺固定路径的
+     * bootmgr/BCD/boot.sdi/boot.wim 直接失败，表现为点按钮没反应；现在载荷只影响引导路线，
+     * 不影响服务启动。
      */
     private fun prepareWinPayloadThenStart(cfg: ServerConfig) {
         val iso = File(cfg.imagePath)
@@ -671,11 +796,29 @@ class MainActivity : AppCompatActivity() {
         val dir = File(cfg.winDir())
         val miss = WinPayload.missing(dir)
         LogStore.log("启动前检查：镜像=${cfg.imagePath.ifBlank { "(未选)" }} 是ISO=$isIso 缺少启动文件=${miss.size} 个")
-        if (!isIso || miss.isEmpty()) {
+        // 四件套已齐备且就是给这份镜像备的（没有标记=用户手工放的）才直接启动；
+        // 换了镜像还留着旧 boot.wim 时不能直接走 wimboot，否则会引导成上一个 PE。
+        val stamp = WinPayload.preparedFrom(dir)
+        val sameImage = stamp == null || stamp.equals(iso.name, true)
+        if (!isIso || (miss.isEmpty() && sameImage)) {
             startPxeServiceNow()
             return
         }
-        toast("正在从 ISO 抽取启动文件，请稍候…", true)
+        // 先判镜像类型：Ventoy 结构盘（HotPE / USM）PXE 走不通，直接引导用户换路线
+        if (cfg.bootType == "iso") {
+            val probe = PeProbe.inspect(iso)
+            LogStore.log("镜像类型探测：${probe.note}")
+            if (probe.ventoy) {
+                if (AppState.running) {
+                    AppState.running = false
+                    updateUi()
+                    startService(Intent(this, PxeService::class.java).setAction(PxeService.ACTION_STOP))
+                }
+                promptVentoyImage(cfg, iso)
+                return
+            }
+        }
+        toast("正在识别镜像结构，请稍候…", true)
         if (AppState.running) {
             // 抽取后需要 helper 重新注册 HTTP 路由，先停掉再启动
             AppState.running = false
@@ -683,22 +826,89 @@ class MainActivity : AppCompatActivity() {
             startService(Intent(this, PxeService::class.java).setAction(PxeService.ACTION_STOP))
         }
         Thread {
-            val ok = try {
+            // 先按 casper 布局认 Linux live ISO：这类盘只能「内核 + initrd 直启，ISO 由 casper 用 url= 自己拉」。
+            // sanboot 只能到内核加载完，wimboot 也不适用，所以优先级最高，命中就不再抽 Windows 四件套。
+            val linux = try {
+                LinuxBoot.prepare(iso, { LogStore.log(it) })
+            } catch (e: Exception) {
+                LogStore.log("Linux 直启探测异常：${e.javaClass.simpleName}: ${e.message}")
+                null
+            }
+            if (linux != null) {
+                LogStore.log("引导路线=内核直启（Linux netboot），ISO 由 casper 走 HTTP 自取")
+                runOnUiThread {
+                    refreshHome()
+                    toast("已按 Linux 内核直启（${iso.name}）", true)
+                    startPxeServiceNow()
+                }
+                return@Thread
+            }
+            val prep = try {
                 WinPayload.ensure(iso, dir) { LogStore.log(it) }
             } catch (e: Exception) {
-                LogStore.log("抽取异常：${e.javaClass.simpleName}: ${e.message}")
-                false
+                LogStore.log("引导载荷准备异常：${e.javaClass.simpleName}: ${e.message}")
+                WinPayload.Prep(WinPayload.Route.SANBOOT, "异常")
             }
+            LogStore.log(
+                "引导路线=" +
+                        (if (prep.route == WinPayload.Route.WIMBOOT) "wimboot（Windows/PE）" else "sanboot（ISO 直挂）") +
+                        "，原因=${prep.note}"
+            )
             runOnUiThread {
                 refreshHome()
-                if (ok) {
-                    startPxeServiceNow()
-                } else {
-                    toast("启动文件抽取失败，详见日志", true)
-                    updateUi()
+                if (prep.route == WinPayload.Route.SANBOOT) {
+                    toast("已按 ISO 直挂引导（sanboot）", true)
                 }
+                startPxeServiceNow()
             }
         }.start()
+    }
+
+    /**
+     * Ventoy 结构 PE 盘的引导建议。
+     *
+     * 实测：iPXE sanboot 挂上这类 ISO 后停在
+     * `Registered SAN device 0x00 / Booting from SAN device 0x00 / Missing helper.`，
+     * 因为 Ventoy 的启动链要它自己的 stage2 helper；把 wim 单独抽出来也不行
+     * （HotPE 的 Boot.wim 是完整 Win11 企业版镜像：配微软 BCD 黑屏，配自带 BCD 0xc000000f）。
+     * 所以这里不硬试，直接把用户导向 U 盘模式（光驱挂载，由电脑从 USB 启动）。
+     */
+    private fun promptVentoyImage(cfg: ServerConfig, iso: File) {
+        val mb = iso.length() / 1048576
+        val limitMb = PeProbe.CDROM_LIMIT / 1048576
+        val fits = iso.length() <= PeProbe.CDROM_LIMIT
+        LogStore.log("Ventoy 盘不适用 PXE：${iso.name}（${mb}MB，U盘模式上限 ${limitMb}MB，可挂=$fits）")
+        val msg = buildString {
+            append("iPXE 只会把 ISO 当普通光盘挂载，启动时会停在：\n")
+            append("Registered SAN device 0x00 / Booting from SAN device 0x00 / Missing helper.\n\n")
+            append("这类镜像的根目录有 ventoy.dat，启动链依赖 Ventoy 自己的引导程序和外置工具包，")
+            append("把 wim 单独抽出来也起不来（HotPE 的 Boot.wim 其实是完整 Windows 11 镜像：")
+            append("配微软 BCD 纯黑屏，配它自带 BCD 报 0xc000000f）。\n\n")
+            if (fits) {
+                append("建议改用「U 盘模式」：把 ${iso.name} 挂成只读光驱，电脑从 USB 启动，")
+                append("Ventoy 引导链是完整的，能正常进它的菜单。")
+            } else {
+                append("这个 ISO 有 ${mb} MB，超过 U 盘模式的光驱上限 ${limitMb} MB，挂不上。")
+                append("只能用 Ventoy 实体 U 盘（Ventoy2Disk 制作后把该 ISO 拷进 U 盘根目录）引导。")
+            }
+        }
+        showThemedDialog(
+            if (fits) "这类 PE 建议用 U 盘模式" else "这个 ISO 超过 U 盘模式上限",
+            msg,
+            if (fits) "改用 U 盘模式" else "仍然尝试 PXE",
+            "取消"
+        ) {
+            if (fits) {
+                binding.usbImageInput.setText(iso.absolutePath)
+                persistQuietly()
+                selectTab(TAB_USB)
+                toast("已切到 U 盘页，点「U 盘模式启动」即可挂载")
+                LogStore.log("Ventoy 盘已转为 U 盘模式：${iso.absolutePath}")
+            } else {
+                LogStore.log("用户选择仍然尝试 PXE 引导")
+                startPxeServiceNow()
+            }
+        }
     }
 
     /** 真正拉起 helper 进程（原 toggle() 的启动部分）。 */
@@ -765,25 +975,6 @@ class MainActivity : AppCompatActivity() {
         binding.btnUsbBoot.text = if (alive) "停止 U盘模式" else "U盘模式启动"
 
         val st = readUsbState()
-        val stateRow = binding.tvUsbState
-        when {
-            usbStarting -> {
-                stateRow.text = "启动中…"
-                stateRow.setTextColor(getColor(R.color.root_checking))
-            }
-            alive -> {
-                stateRow.text = "运行中"
-                stateRow.setTextColor(getColor(R.color.success))
-            }
-            usbLastError.isNotBlank() -> {
-                stateRow.text = "启动失败"
-                stateRow.setTextColor(getColor(R.color.danger))
-            }
-            else -> {
-                stateRow.text = "未启用"
-                stateRow.setTextColor(getColor(R.color.text_secondary))
-            }
-        }
 
         val hint = when {
             usbStarting -> "正在挂载 " + (if (name.isBlank()) "镜像" else name) + "，请稍候…"
@@ -793,8 +984,7 @@ class MainActivity : AppCompatActivity() {
                 "已挂载 " + img + "（只读" + mode + "，电脑上会多出一个可启动 U盘）"
             }
             usbLastError.isNotBlank() -> "失败原因：" + usbLastError
-            name.isBlank() -> ""
-            else -> "镜像：" + name + "  ·  在「U盘」页可更换"
+            else -> ""
         }
         if (hint.isBlank()) {
             binding.tvUsbBootHint.visibility = View.GONE
@@ -1420,18 +1610,7 @@ class MainActivity : AppCompatActivity() {
             return
         }
         binding.ifaceInput.setText(nic.ifName)
-        if (nic.ipAddr.isNotBlank()) {
-            binding.ipInput.setText(nic.ipAddr)
-            binding.netmaskInput.setText(EthAutoDetector.prefixToMask(nic.prefixLen))
-            binding.gatewayInput.setText(nic.gateway ?: nic.ipAddr)
-            val base = nic.ipAddr.substringBeforeLast('.')
-            binding.rangeInput.setText("$base.10-$base.200")
-        } else if (binding.ipInput.text.isNullOrBlank()) {
-            binding.ipInput.setText("192.168.6.1")
-            binding.netmaskInput.setText("255.255.255.0")
-            binding.rangeInput.setText("192.168.6.10-192.168.6.200")
-            binding.gatewayInput.setText("192.168.6.1")
-        }
+        LogStore.log(syncConfigFromNic(nic.ifName, nic.ipAddr, nic.prefixLen, nic.gateway))
         ConfigStore.save(this, collectConfig())
         nicPrefs().edit().putString("nicPickedIface", nic.ifName).apply()
         val compat = EthAutoDetector.checkEthCompatibility(nic.ifName)
@@ -1545,12 +1724,19 @@ class MainActivity : AppCompatActivity() {
         binding.homeIface.text = c.iface
         binding.homeIp.text = c.ip
         binding.homeMask.text = c.netmask
-        binding.homeRange.text = "${c.rangeStart} - ${c.rangeEnd}"
+        binding.homeRange.text =
+            if (c.dhcpMode == "proxy") "由局域网 DHCP 分配（本机仅 ProxyDHCP）"
+            else "${c.rangeStart} - ${c.rangeEnd}"
         binding.homePort.text = c.httpPort.toString()
         binding.homeArch.text = if (c.bootMode == "uefi") "UEFI (ipxe.efi)" else "BIOS (ipxe.pxe)"
         binding.homeBoot.text = when {
             c.menuOn -> "开机菜单（目标机现场选择）"
-            c.bootType == "iso" && c.imagePath.isNotBlank() -> "ISO：" + nameOf(c.imagePath)
+            c.bootType == "iso" && c.imagePath.isNotBlank() -> {
+                // 选完镜像自动判出的方案直接跟在后面，避免用户以为还是老的 sanboot
+                val auto = getSharedPreferences("pxe_config", Context.MODE_PRIVATE)
+                    .getString("autoRoute", "").orEmpty()
+                "ISO：" + nameOf(c.imagePath) + (if (auto.isNotBlank()) " · 自动：$auto" else "")
+            }
             c.bootType == "img" && c.imagePath.isNotBlank() ->
                 "虚拟磁盘：" + nameOf(c.imagePath) +
                         (if (c.bootMode == "uefi") "（UEFI 需 GPT/ESP）" else "") +
@@ -1832,23 +2018,41 @@ class MainActivity : AppCompatActivity() {
 
         // 顶栏徽标 + 状态页大标题
         binding.topBadge.text = when {
-            running -> "运行中"
-            usbOn -> "U盘模式"
+            running -> "PXE 运行中"
+            usbOn -> "U盘运行中"
             else -> "未启动"
         }
         binding.topBadge.setTextColor(getColor(if (running || usbOn) R.color.success else R.color.text_secondary))
 
         binding.statusText.text = when {
-            running -> getString(R.string.status_running)
+            running -> "PXE 模式运行中"
             usbOn -> "U盘模式运行中"
             else -> getString(R.string.status_stopped)
         }
         binding.statusText.setTextColor(getColor(if (running || usbOn) R.color.success else R.color.text_primary))
         binding.statusHint.text = when {
             running -> "DHCP / TFTP / HTTP 已监听，等待目标机 PXE 请求"
-            usbOn -> "镜像已挂成只读设备，电脑上会多出一个可启动 U盘"
+            usbOn -> "镜像已挂成只读设备；要跑 PXE 请先停止 U盘模式"
             currentCompat?.isOkForPxe == true -> "点击下方按钮开始提供 PXE 服务"
             else -> "先解决 Root / 网卡问题再启动"
+        }
+
+        // 运行中把「当前模式正在用的镜像」明写出来：PXE 看 PXE 镜像，U盘模式看 U盘镜像，
+        // 免得两处各自记住一个镜像时看不出到底在挂哪个。
+        val modePath = when {
+            running -> binding.imagePathInput.text.toString().trim()
+            usbOn -> binding.usbImageInput.text.toString().trim()
+            else -> ""
+        }
+        if (modePath.isBlank()) {
+            binding.statusImage.visibility = View.GONE
+        } else {
+            val tag = if (running) "PXE 镜像" else "U盘镜像"
+            val f = File(modePath)
+            val size = if (f.isFile) "  ·  ${fmtSize(f.length())}" else "  ·  文件已失效"
+            binding.statusImage.text = "$tag：${f.name}$size"
+            binding.statusImage.setTextColor(getColor(if (f.isFile) R.color.text_primary else R.color.danger))
+            binding.statusImage.visibility = View.VISIBLE
         }
 
         binding.startStopBtn.text = getString(if (running) R.string.stop else R.string.start)
@@ -1857,7 +2061,7 @@ class MainActivity : AppCompatActivity() {
             binding.startStopBtn.isEnabled = true
             binding.startStopBtn.alpha = 1.0f
         } else {
-            val ok = currentCompat?.isOkForPxe == true
+            val ok = currentCompat?.isOkForPxe == true && !usbAliveCache
             binding.startStopBtn.isEnabled = ok
             binding.startStopBtn.alpha = if (ok) 1.0f else 0.45f
         }
@@ -2106,6 +2310,7 @@ class MainActivity : AppCompatActivity() {
         refreshUsbStatus()
         LogStore.log("已选择镜像（${if (usb) "U盘" else "PXE"}）：${f.absolutePath}")
         toast("已选用 ${f.name}")
+        if (!usb) autoRoutePicked(f.absolutePath)
     }
 
     private fun dateText(t: Long): String =

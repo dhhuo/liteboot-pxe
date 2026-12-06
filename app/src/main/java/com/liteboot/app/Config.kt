@@ -22,6 +22,10 @@ data class ServerConfig(
     var menuTimeout: Int = 15000,    // 菜单自动引导超时（毫秒）
     var usbImagePath: String = "",  // U盘模式使用的镜像（与 PXE 引导镜像相互独立）
     var macWhitelist: String = "",  // 只对这些 MAC（可只写前缀）应答 DHCP，空=全部
+    // full = 本机当 DHCP 服务器，自己分地址（默认，独立组网用）
+    // proxy = ProxyDHCP，只给 PXE 客户端补「引导文件名 + 服务器地址」，地址由局域网里
+    //         已有的路由器/DHCP 分配（插在别人家网络里不打架）
+    var dhcpMode: String = "full",
 ) {
     // BIOS 用全驱动版 ipxe.pxe（内置 e1000/e1000e/rtl8139 等驱动）。
     // undionly.kpxe 复用 PXE ROM 的 UNDI 栈，VMware e1000 下 iPXE 接管后
@@ -68,7 +72,8 @@ object ConfigStore {
             menuOn = p.getBoolean("menuOn", true),
             menuTimeout = p.getInt("menuTimeout", 15000),
             usbImagePath = p.getString("usbImagePath", "") ?: "",
-            macWhitelist = p.getString("macWhitelist", "") ?: ""
+            macWhitelist = p.getString("macWhitelist", "") ?: "",
+            dhcpMode = p.getString("dhcpMode", "full") ?: "full"
         )
     }
 
@@ -95,6 +100,7 @@ object ConfigStore {
             .putInt("menuTimeout", cfg.menuTimeout)
             .putString("usbImagePath", cfg.usbImagePath)
             .putString("macWhitelist", cfg.macWhitelist)
+            .putString("dhcpMode", cfg.dhcpMode)
             .apply()
     }
 }

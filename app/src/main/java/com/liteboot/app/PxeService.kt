@@ -84,11 +84,13 @@ class PxeService : Service() {
         }
     }
 
-    /** 每 4 秒读一次客户端会话文件，把「几台在传」刷到通知栏。 */
+    /** 每 4 秒读一次客户端会话文件，把「几台在传」刷到通知栏；顺便盯着网卡还在不在。 */
     private fun startStatusLoop(cfg: ServerConfig) {
         if (statusThread?.isAlive == true) return
         statusThread = Thread({
             val f = File(filesDir, "clients.txt")
+            var lostStreak = 0
+            var lostReason: String? = null
             while (server.running) {
                 try {
                     val rows = SessionTracker.readFile(f.absolutePath)
@@ -104,11 +106,37 @@ class PxeService : Service() {
                         .notify(notifId, buildNotification("PXE 运行中", text))
                 } catch (_: Exception) {
                 }
+                // 连续 3 次（≈12 秒）都判到断开才收工：r8152 偶尔会自己重新枚举，一次抖动不算
+                val reason = NicWatch.reason(cfg.iface)
+                if (reason != null) {
+                    lostStreak++
+                    if (lostStreak >= 3) {
+                        lostReason = reason
+                        break
+                    }
+                } else {
+                    lostStreak = 0
+                }
                 try {
                     Thread.sleep(4000)
                 } catch (_: InterruptedException) {
                     return@Thread
                 }
+            }
+            if (lostReason != null) {
+                LogStore.log("$lostReason，已自动停止 PXE 服务")
+                AppState.running = false
+                try {
+                    server.stop()
+                } catch (_: Exception) {
+                }
+                try {
+                    getSystemService(NotificationManager::class.java)
+                        .notify(notifId, buildNotification("PXE 已停止", lostReason))
+                } catch (_: Exception) {
+                }
+                stopForeground(STOP_FOREGROUND_REMOVE)
+                stopSelf()
             }
         }, "pxe-status").apply { isDaemon = true; start() }
     }

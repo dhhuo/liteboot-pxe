@@ -218,6 +218,26 @@ class UdfImage(file: File) : DiscImage {
         return null
     }
 
+    /**
+     * 递归走一遍 UDF 目录树，返回所有文件路径。
+     * HotPE / USM 这类 Ventoy 结构的盘真实文件树在 UDF 里，识别 wim 位置必须先走树。
+     */
+    override fun walk(maxFiles: Int): List<String> {
+        val out = ArrayList<String>()
+        fun dfs(icb: Long, prefix: String, depth: Int) {
+            if (depth > 6 || out.size >= maxFiles) return
+            val nodes = try { listDir(icb) } catch (_: Exception) { return }
+            for (n in nodes) {
+                if (out.size >= maxFiles) return
+                val path = if (prefix.isEmpty()) n.name else "$prefix/${n.name}"
+                if (n.isDir) dfs(n.icb, path, depth + 1)
+                else if (n.name.isNotEmpty()) out.add(path)
+            }
+        }
+        try { dfs(rootIcb, "", 0) } catch (_: Exception) {}
+        return out
+    }
+
     override fun extract(extents: List<DiscImage.Extent>, dest: File, progress: ((Long, Long) -> Unit)?) {
         // 内嵌区段（offset<0）无法按偏移流式读，交给 DiscImage.open 的 Multi 用 ISO 侧或拒绝
         val total = extents.sumOf { it.length }

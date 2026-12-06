@@ -130,6 +130,24 @@ class DhcpServer(
             log("DHCP: $macStr 不在白名单内，忽略")
             return
         }
+
+        // ---- ProxyDHCP 模式 ----
+        // 局域网里已经有 DHCP（路由器）时，本机不再分地址，只回答 PXE 客户端：
+        // OFFER/ACK 的 yiaddr 填 0，只给 siaddr + 引导文件名（PXE 规范里的 proxyDHCP 应答）。
+        // 非 PXE 客户端一句话都不回，避免和路由器抢答；RELEASE/NAK 也不参与。
+        if (c.dhcpMode == "proxy") {
+            val pxeClient = vc60.startsWith("PXEClient", true) || isIPXE || opts.containsKey(93)
+            if (!pxeClient) return
+            if (msgType != 1 && msgType != 3) return
+            val reply = buildReply(
+                if (msgType == 1) 2 else 5, xid, 0, mac, c, serverIp, opts, isIPXE, true, proxy = true
+            )
+            send(reply, from, true, 0, c)
+            val file = if (isIPXE) "boot.ipxe" else if ((opts[93]?.let { it.size >= 2 && it[0].toInt() != 0 } ?: false)) "ipxe.efi" else c.bootFile()
+            log("DHCP(proxy): ${if (msgType == 1) "OFFER" else "ACK"} 只下发引导 -> $macStr 引导=$file")
+            SessionTracker.dhcp(macStr, "局域网 DHCP 分配", "ProxyDHCP 已下发引导 $file")
+            return
+        }
         if (serverId != null && serverId != ipInt(ipBytes(serverIp))) {
             // 请求目标是别的服务器，忽略（避免干扰其他 DHCP）
             log("DHCP: 忽略指向其他服务器 ${ipOf(serverId)} 的请求")
@@ -186,9 +204,11 @@ class DhcpServer(
     private fun buildReply(
         type: Int, xid: ByteArray, octet: Int, mac: ByteArray,
         c: ServerConfig, serverIp: String, reqOpts: Map<Int, ByteArray>, ipxe: Boolean,
-        broadcast: Boolean
+        broadcast: Boolean, proxy: Boolean = false
     ): ByteArray {
-        val yiaddr = ipInt(ipBytes("${c.rangeStart.substringBeforeLast('.')}.$octet"))
+        // ProxyDHCP 应答：yiaddr 必须为 0（告诉客户端「地址不是我给的」），
+        // 同时不能带租期/掩码/网关/DNS，否则客户端会把这套网络参数当成真的。
+        val yiaddr = if (proxy) 0 else ipInt(ipBytes("${c.rangeStart.substringBeforeLast('.')}.$octet"))
         // client arch（RFC 4578）：0000=BIOS，0007=EFI x64，0009=EFI x64 HTTP 等。
         // 按 arch 自动判定 BIOS/UEFI，不再依赖用户手工切换 bootMode：
         // 同一个服务器可以同时给 BIOS 机器下发 ipxe.pxe、给 UEFI 机器下发 ipxe.efi。
@@ -225,18 +245,22 @@ class DhcpServer(
         // option 54 server id
         out[o++] = 54; out[o++] = 4
         writeInt(out, o, ipInt(ipBytes(serverIp))); o += 4
-        // option 51 lease 12h
-        out[o++] = 51; out[o++] = 4
-        writeInt(out, o, 43200); o += 4
-        // option 1 subnet mask
-        out[o++] = 1; out[o++] = 4
-        writeInt(out, o, ipInt(ipBytes(c.netmask))); o += 4
-        // option 3 router
-        out[o++] = 3; out[o++] = 4
-        writeInt(out, o, ipInt(ipBytes(c.gateway))); o += 4
-        // option 6 dns = server
-        out[o++] = 6; out[o++] = 4
-        writeInt(out, o, ipInt(ipBytes(serverIp))); o += 4
+        // option 51 lease 12h / 1 掩码 / 3 网关 / 6 DNS：仅「完整 DHCP」模式下发。
+        // ProxyDHCP 模式下这些字段必须缺席，地址与网络参数归局域网里的 DHCP。
+        if (!proxy) {
+            // option 51 lease 12h
+            out[o++] = 51; out[o++] = 4
+            writeInt(out, o, 43200); o += 4
+            // option 1 subnet mask
+            out[o++] = 1; out[o++] = 4
+            writeInt(out, o, ipInt(ipBytes(c.netmask))); o += 4
+            // option 3 router
+            out[o++] = 3; out[o++] = 4
+            writeInt(out, o, ipInt(ipBytes(c.gateway))); o += 4
+            // option 6 dns = server
+            out[o++] = 6; out[o++] = 4
+            writeInt(out, o, ipInt(ipBytes(serverIp))); o += 4
+        }
         // option 66 tftp server name
         val tftpName = serverIp.toByteArray(Charsets.US_ASCII)
         out[o++] = 66; out[o++] = tftpName.size.toByte()
