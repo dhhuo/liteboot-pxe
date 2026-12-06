@@ -749,8 +749,9 @@ class MainActivity : AppCompatActivity() {
             startService(Intent(this, PxeService::class.java).setAction(PxeService.ACTION_STOP))
             return
         }
-        // U盘模式把手机的 USB 口模拟成存储设备，网卡的 PXE 也走同一个口，两个不能同时跑
-        if (usbAliveCache) {
+        // U盘模式把手机的 USB 口模拟成存储设备，网卡的 PXE 也走同一个口，两个不能同时跑。
+        // usbStarting 也要算：刚点完「U盘模式启动」、进程还没起来的那两秒，缓存还是 false。
+        if (usbAliveCache || usbStarting) {
             LogStore.log("禁止启动 PXE：U盘模式正在占用 USB 口")
             toast("U盘模式正在占用 USB 口，先「停止 U盘模式」再启动 PXE", true)
             return
@@ -931,6 +932,12 @@ class MainActivity : AppCompatActivity() {
             usbDisable()
             return
         }
+        // 模式互斥：PXE 在跑时不允许再挂 U 盘（会抢 r8152 的 OTG 口，PXE 立刻断网）
+        if (AppState.running) {
+            LogStore.log("禁止启用 U盘模式：PXE 正在运行（两种模式互斥，一次只能跑一种）")
+            toast("PXE 正在运行，先「停止 PXE」再启用 U盘模式", true)
+            return
+        }
         val path = binding.usbImageInput.text.toString().trim()
         if (path.isBlank() || !File(path).isFile) {
             toast("还没有可挂的镜像，先去「U盘」页选一个", true)
@@ -1001,6 +1008,13 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun usbEnable() {
+        // 模式互斥：PXE 正在跑就不要挂 U 盘。U盘模式会把 r8152 从 host 模式抢成 device/peripheral，
+        // 实测 PXE 的 eth0 会立刻消失，等于把正在提供服务的客户端全断掉。
+        if (AppState.running) {
+            LogStore.log("禁止启用 U盘模式：PXE 正在运行（两种模式互斥，一次只能跑一种）")
+            toast("PXE 正在运行，先「停止 PXE」再启用 U盘模式", true)
+            return
+        }
         val path = binding.usbImageInput.text.toString().trim()
         if (path.isEmpty() || !File(path).isFile) {
             toast("请先选择 U盘镜像（.iso 或 .img）", true)
@@ -2064,6 +2078,15 @@ class MainActivity : AppCompatActivity() {
             val ok = currentCompat?.isOkForPxe == true && !usbAliveCache
             binding.startStopBtn.isEnabled = ok
             binding.startStopBtn.alpha = if (ok) 1.0f else 0.45f
+        }
+
+        // U盘按钮同样做互斥：已挂载时可点（用于停止）；PXE 在跑时置灰
+        if (usbAliveCache) {
+            binding.btnUsbBoot.isEnabled = true
+            binding.btnUsbBoot.alpha = 1.0f
+        } else {
+            binding.btnUsbBoot.isEnabled = !running
+            binding.btnUsbBoot.alpha = if (running) 0.45f else 1.0f
         }
 
         if (currentTab == TAB_STATUS) refreshHome()
