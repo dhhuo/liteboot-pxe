@@ -61,7 +61,11 @@ object RootHelper {
             menuOn = (kv["menuOn"] ?: "1") != "0",
             menuTimeout = kv["menuTimeout"]?.toIntOrNull() ?: 15000,
             macWhitelist = kv["macWhitelist"] ?: "",
+            dhcpMode = kv["dhcpMode"] ?: "full",
         )
+        if (cfg.dhcpMode == "proxy") {
+            log("模式: ProxyDHCP（不分地址，只给 PXE 客户端下发引导；IP 由局域网 DHCP 分配）")
+        }
 
         // 预生成 iPXE 引导脚本到 TFTP 目录：iPXE 二次 DHCP 拿到 boot.ipxe 后从 TFTP 下载执行
         try {

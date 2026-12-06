@@ -548,6 +548,7 @@ class MainActivity : AppCompatActivity() {
         binding.scriptInput.setText(c.scriptPath)
         binding.switchMenu.isChecked = c.menuOn
         binding.menuTimeoutInput.setText(c.menuTimeout.toString())
+        binding.switchProxy.isChecked = c.dhcpMode == "proxy"
         binding.usbImageInput.setText(c.usbImagePath)
     }
 
@@ -576,6 +577,7 @@ class MainActivity : AppCompatActivity() {
         c.scriptPath = binding.scriptInput.text.toString().trim()
         c.menuOn = binding.switchMenu.isChecked
         c.menuTimeout = binding.menuTimeoutInput.text.toString().trim().toIntOrNull() ?: 15000
+        c.dhcpMode = if (binding.switchProxy.isChecked) "proxy" else "full"
         c.usbImagePath = binding.usbImageInput.text.toString().trim()
         return c
     }
@@ -1617,7 +1619,9 @@ class MainActivity : AppCompatActivity() {
         binding.homeIface.text = c.iface
         binding.homeIp.text = c.ip
         binding.homeMask.text = c.netmask
-        binding.homeRange.text = "${c.rangeStart} - ${c.rangeEnd}"
+        binding.homeRange.text =
+            if (c.dhcpMode == "proxy") "由局域网 DHCP 分配（本机仅 ProxyDHCP）"
+            else "${c.rangeStart} - ${c.rangeEnd}"
         binding.homePort.text = c.httpPort.toString()
         binding.homeArch.text = if (c.bootMode == "uefi") "UEFI (ipxe.efi)" else "BIOS (ipxe.pxe)"
         binding.homeBoot.text = when {

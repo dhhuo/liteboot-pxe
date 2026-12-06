@@ -444,6 +444,27 @@
                 <TextView
                     style="@style/SectionTitle"
                     android:layout_marginTop="16dp"
+                    android:text="DHCP 模式" />
+
+                <androidx.appcompat.widget.SwitchCompat
+                    android:id="@+id/switchProxy"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:checked="false"
+                    android:text="仅作 PXE 代理（ProxyDHCP，不分地址）" />
+
+                <TextView
+                    android:id="@+id/proxyHint"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:textSize="12sp"
+                    android:textColor="@color/text_secondary"
+                    android:text="关闭：本机就是 DHCP 服务器，自己分地址（手机直连电脑、独立组网）\n开启：地址交给局域网已有的路由器，本机只在 DHCP 应答里补「引导文件名 + TFTP 地址」，插在别人家网络里也不打架。开启后本机 IP 必须与路由器同网段，例如路由器 192.168.1.1，这里就填 192.168.1.50 / 255.255.255.0，地址池可留空。" />
+
+                <TextView
+                    style="@style/SectionTitle"
+                    android:layout_marginTop="16dp"
                     android:text="镜像 / 启动文件" />
 
                 <LinearLayout
