@@ -683,6 +683,20 @@ class MainActivity : AppCompatActivity() {
             startPxeServiceNow()
             return
         }
+        // 先判镜像类型：Ventoy 结构盘（HotPE / USM）PXE 走不通，直接引导用户换路线
+        if (cfg.bootType == "iso") {
+            val probe = PeProbe.inspect(iso)
+            LogStore.log("镜像类型探测：${probe.note}")
+            if (probe.ventoy) {
+                if (AppState.running) {
+                    AppState.running = false
+                    updateUi()
+                    startService(Intent(this, PxeService::class.java).setAction(PxeService.ACTION_STOP))
+                }
+                promptVentoyImage(cfg, iso)
+                return
+            }
+        }
         toast("正在识别镜像结构，请稍候…", true)
         if (AppState.running) {
             // 抽取后需要 helper 重新注册 HTTP 路由，先停掉再启动
@@ -710,6 +724,53 @@ class MainActivity : AppCompatActivity() {
                 startPxeServiceNow()
             }
         }.start()
+    }
+
+    /**
+     * Ventoy 结构 PE 盘的引导建议。
+     *
+     * 实测：iPXE sanboot 挂上这类 ISO 后停在
+     * `Registered SAN device 0x00 / Booting from SAN device 0x00 / Missing helper.`，
+     * 因为 Ventoy 的启动链要它自己的 stage2 helper；把 wim 单独抽出来也不行
+     * （HotPE 的 Boot.wim 是完整 Win11 企业版镜像：配微软 BCD 黑屏，配自带 BCD 0xc000000f）。
+     * 所以这里不硬试，直接把用户导向 U 盘模式（光驱挂载，由电脑从 USB 启动）。
+     */
+    private fun promptVentoyImage(cfg: ServerConfig, iso: File) {
+        val mb = iso.length() / 1048576
+        val limitMb = PeProbe.CDROM_LIMIT / 1048576
+        val fits = iso.length() <= PeProbe.CDROM_LIMIT
+        LogStore.log("Ventoy 盘不适用 PXE：${iso.name}（${mb}MB，U盘模式上限 ${limitMb}MB，可挂=$fits）")
+        val msg = buildString {
+            append("iPXE 只会把 ISO 当普通光盘挂载，启动时会停在：\n")
+            append("Registered SAN device 0x00 / Booting from SAN device 0x00 / Missing helper.\n\n")
+            append("这类镜像的根目录有 ventoy.dat，启动链依赖 Ventoy 自己的引导程序和外置工具包，")
+            append("把 wim 单独抽出来也起不来（HotPE 的 Boot.wim 其实是完整 Windows 11 镜像：")
+            append("配微软 BCD 纯黑屏，配它自带 BCD 报 0xc000000f）。\n\n")
+            if (fits) {
+                append("建议改用「U 盘模式」：把 ${iso.name} 挂成只读光驱，电脑从 USB 启动，")
+                append("Ventoy 引导链是完整的，能正常进它的菜单。")
+            } else {
+                append("这个 ISO 有 ${mb} MB，超过 U 盘模式的光驱上限 ${limitMb} MB，挂不上。")
+                append("只能用 Ventoy 实体 U 盘（Ventoy2Disk 制作后把该 ISO 拷进 U 盘根目录）引导。")
+            }
+        }
+        showThemedDialog(
+            if (fits) "这类 PE 建议用 U 盘模式" else "这个 ISO 超过 U 盘模式上限",
+            msg,
+            if (fits) "改用 U 盘模式" else "仍然尝试 PXE",
+            "取消"
+        ) {
+            if (fits) {
+                binding.usbImageInput.setText(iso.absolutePath)
+                persistQuietly()
+                selectTab(TAB_USB)
+                toast("已切到 U 盘页，点「U 盘模式启动」即可挂载")
+                LogStore.log("Ventoy 盘已转为 U 盘模式：${iso.absolutePath}")
+            } else {
+                LogStore.log("用户选择仍然尝试 PXE 引导")
+                startPxeServiceNow()
+            }
+        }
     }
 
     /** 真正拉起 helper 进程（原 toggle() 的启动部分）。 */
