@@ -5,26 +5,87 @@ import java.util.concurrent.TimeUnit
 
 /** 通过 su 执行 root 命令。支持 Magisk / KernelSU / 传统 su。 */
 object Root {
+    /** root 授权状态：请求过一次就定下来，不再反复弹窗。 */
+    enum class State { UNKNOWN, GRANTED, DENIED }
+
+    @Volatile
+    var state: State = State.UNKNOWN
+        private set
+
+    private var stateFile: File? = null
+
+    /** 启动时绑一次：读回上次结果，已授权/已拒绝都直接跳过请求。 */
+    fun bindState(f: File) {
+        stateFile = f
+        state = when (runCatching { f.readText().trim() }.getOrDefault("")) {
+            "granted" -> State.GRANTED
+            "denied" -> State.DENIED
+            else -> State.UNKNOWN
+        }
+    }
+
+    private fun save(s: State) {
+        state = s
+        stateFile?.let {
+            runCatching {
+                it.writeText(if (s == State.GRANTED) "granted" else "denied")
+            }
+        }
+    }
+
+    /**
+     * 请求一次 root 权限。
+     *
+     * - 已授权：直接返回，不再调 su（授权管理器不会重复弹窗）；
+     * - 已拒绝：直接返回，本次运行不再请求（连后台的探活都不再碰 su）；
+     * - 未知：执行一次 `su -c id` 触发授权，结果落盘。
+     */
+    fun requestOnce(log: (String) -> Unit): State {
+        if (state != State.UNKNOWN) return state
+        log("正在请求 root 权限…")
+        val r = execViaSu("id", timeoutMs = 15000)
+        val ok = r.ok && r.output.contains("uid=0")
+        save(if (ok) State.GRANTED else State.DENIED)
+        log(
+            if (ok) "root 权限已授予（之后不再请求）"
+            else "root 权限未授予，本次启动不再重复请求；需要时点「重新检测」再申请一次"
+        )
+        return state
+    }
+
+    /** 用户手动点「重新检测」：清掉否定结论，允许再申请一次。 */
+    fun resetForManualRequest() {
+        if (state == State.DENIED) save(State.UNKNOWN)
+    }
+
+    val isGranted: Boolean get() = state == State.GRANTED
+
+    /**
+     * su 的可能路径。
+     *
+     * Magisk 新版把 su 放在 /debug_ramdisk/su 并在 /product/bin/su 建了符号链接，
+     * /system/bin/su 反而不存在；只认老路径会直接把「有 root」误判成「无 root」。
+     */
     private val suPaths = listOf(
-        "/system/bin/su", "/system/xbin/su", "/sbin/su",
-        "/su/bin/su", "/vendor/bin/su",
+        "/product/bin/su",
+        "/debug_ramdisk/su",
+        "/system/bin/su",
+        "/system/xbin/su",
+        "/sbin/su",
+        "/su/bin/su",
+        "/vendor/bin/su",
+        "su",
     )
 
-    /** 判断是否具备 root 权限：su 存在且可执行出 uid=0。 */
-    fun isRooted(): Boolean {
-        // 快速判断 su 二进制是否存在
-        for (path in suPaths) {
-            if (File(path).exists()) return true
-        }
-        // 兜底：尝试执行 id
-        val (ok, out) = execViaSu("id")
-        return ok && out.contains("uid=0")
-    }
+    /** 是否已获授权（只看本地结论，不触发 su 弹窗）。 */
+    fun isRooted(): Boolean = isGranted
 
     data class Result(val ok: Boolean, val output: String, val exitCode: Int)
 
     /** 执行 su 命令，带超时保护（避免未授权时 su 挂起导致卡死）。 */
     fun execViaSu(cmd: String, timeoutMs: Long = 8000): Result {
+        // 已知被拒绝就不再调 su：每次调用都可能把授权框再弹一遍
+        if (state == State.DENIED) return Result(ok = false, output = "", exitCode = -1)
         for (path in suPaths) {
             try {
                 val pb = ProcessBuilder(path, "-c", cmd)
