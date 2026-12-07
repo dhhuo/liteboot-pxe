@@ -354,7 +354,17 @@ class MainActivity : AppCompatActivity() {
             binding.logView.text = ""
         }
         binding.copyLogBtn.setOnClickListener { copyLogToClipboard() }
-        binding.btnRootCheck.setOnClickListener { detectAndFill() }
+        // 「Root 重新检测」是用户主动操作：允许清掉上次的否定结论，再申请一次
+        binding.btnRootCheck.setOnClickListener {
+            Thread {
+                Root.resetForManualRequest()
+                val st = Root.requestOnce { LogStore.log(it) }
+                runOnUiThread {
+                    updateRootStatusUi(st == Root.State.GRANTED)
+                    detectAndFill()
+                }
+            }.start()
+        }
         binding.btnUsbBoot.setOnClickListener { toggleUsbFromHome() }
         binding.usbOnBtn.setOnClickListener { usbEnable() }
         binding.usbOffBtn.setOnClickListener { usbDisable() }
@@ -457,8 +467,16 @@ class MainActivity : AppCompatActivity() {
 
         updateUi()
 
-        // 打开应用时自动探测有线网卡（需要 root 授权）；启动这次不弹提示，只在界面上标状态
-        detectAndFill(silent = true)
+        // 打开应用时请求一次 root；已授权/已拒绝都直接读上次结论，不再弹窗
+        Root.bindState(File(filesDir, "root_state"))
+        Thread {
+            val st = Root.requestOnce { LogStore.log(it) }
+            runOnUiThread {
+                updateRootStatusUi(st == Root.State.GRANTED)
+                // 拿到结论后再探测网卡，避免「先探测失败、后授权成功」的错位
+                detectAndFill(silent = true)
+            }
+        }.start()
 
         if (Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
@@ -514,7 +532,7 @@ class MainActivity : AppCompatActivity() {
                     currentCompat = null
                     binding.tvEthCompat.text = "❌ 无 root 权限，无法检测网卡兼容性"
                     binding.tvEthCompat.setTextColor(getColor(R.color.compat_no))
-                    LogStore.log("无 root 权限，无法自动探测网卡。请先在 Magisk/KernelSU 中授权本应用后重试。")
+                    LogStore.log("无 root 权限，无法自动探测网卡。本次启动不再重复请求；在 KernelSU/Magisk 授权后点「Root 重新检测」即可。")
                     if (!silent) toast("无 root 权限，无法自动探测网卡", true)
                     updateUi()
                 }
@@ -747,6 +765,12 @@ class MainActivity : AppCompatActivity() {
             AppState.running = false
             updateUi()
             startService(Intent(this, PxeService::class.java).setAction(PxeService.ACTION_STOP))
+            return
+        }
+        // root 未授权：直接拒绝，不再反复调 su 弹窗
+        if (!Root.isGranted) {
+            LogStore.log("禁止启动 PXE：未获得 root 授权（到 KernelSU/Magisk 授权后点「Root 重新检测」）")
+            toast("未获得 root 授权，无法启动 PXE", true)
             return
         }
         // U盘模式把手机的 USB 口模拟成存储设备，网卡的 PXE 也走同一个口，两个不能同时跑。
@@ -1053,6 +1077,12 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun usbEnable() {
+        // root 未授权：U盘模式靠 root 改 configfs，直接拒绝，避免反复弹授权框
+        if (!Root.isGranted) {
+            LogStore.log("禁止启用 U盘模式：未获得 root 授权")
+            toast("未获得 root 授权，无法启用 U盘模式", true)
+            return
+        }
         // 模式互斥：PXE 正在跑就不要挂 U 盘。U盘模式会把 r8152 从 host 模式抢成 device/peripheral，
         // 实测 PXE 的 eth0 会立刻消失，等于把正在提供服务的客户端全断掉。
         if (AppState.running) {
