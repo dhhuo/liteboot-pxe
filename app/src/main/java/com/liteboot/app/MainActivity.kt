@@ -365,6 +365,12 @@ class MainActivity : AppCompatActivity() {
                 }
             }.start()
         }
+        // 版本更新：进设置页手动点，App 启动时静默查一次
+        binding.verCurrent.text = "当前版本 v" + appVersionName()
+        binding.btnUpdateCheck.setOnClickListener { checkUpdate(manual = true) }
+        binding.btnUpdateInstall.setOnClickListener { installUpdate() }
+        checkUpdate(manual = false)
+
         binding.btnUsbBoot.setOnClickListener { toggleUsbFromHome() }
         binding.usbOnBtn.setOnClickListener { usbEnable() }
         binding.usbOffBtn.setOnClickListener { usbDisable() }
@@ -1532,6 +1538,213 @@ class MainActivity : AppCompatActivity() {
         packageManager.getPackageInfo(packageName, 0).versionName ?: "?"
     } catch (e: Exception) {
         "?"
+    }
+
+    // ===== 版本更新（GitHub Releases）=====
+
+    private var updateInfo: Update.Info? = null
+    private var updateBusy = false
+
+    /** manual=false 时失败不弹 toast，只把结论写在设置页。 */
+    private fun checkUpdate(manual: Boolean) {
+        if (updateBusy) return
+        updateBusy = true
+        binding.verStatus.text = "正在检查 GitHub 上的最新版本…"
+        binding.btnUpdateInstall.visibility = View.GONE
+        Thread {
+            val info = Update.check()
+            val cur = appVersionName()
+            runOnUiThread {
+                updateBusy = false
+                updateInfo = info
+                when {
+                    info == null -> {
+                        binding.verStatus.text = "检查失败：网络不通或 GitHub 访问受限，可稍后重试。"
+                        if (manual) toast("检查更新失败，请检查网络")
+                    }
+
+                    Update.newer(info.version, cur) -> {
+                        binding.verStatus.text = buildString {
+                            append("发现新版本 v").append(info.version)
+                            append("（当前 v").append(cur).append("）")
+                            if (info.apkUrl == null) append("。该版本未附带 APK，只能到发布页手动下载。")
+                        }
+                        binding.btnUpdateInstall.text =
+                            if (info.apkUrl != null) "下载并安装" else "打开发布页"
+                        binding.btnUpdateInstall.visibility = View.VISIBLE
+                        LogStore.log("发现新版本 v${info.version}（当前 v$cur）")
+                    }
+
+                    else -> {
+                        binding.verStatus.text = "已是最新版本（v$cur）。"
+                    }
+                }
+            }
+        }.start()
+    }
+
+    private fun installUpdate() {
+        val info = updateInfo ?: return
+        if (info.apkUrl == null) {
+            openUrl(info.pageUrl)
+            return
+        }
+        if (updateBusy) return
+        // Android 8+ 装 APK 必须先允许「安装未知应用」
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !packageManager.canRequestPackageInstalls()) {
+            toast("请允许本应用安装未知应用，返回后再点「下载并安装」")
+            try {
+                startActivity(
+                    Intent(
+                        android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                        android.net.Uri.parse("package:$packageName")
+                    )
+                )
+            } catch (_: Exception) {
+            }
+            return
+        }
+        updateBusy = true
+        binding.btnUpdateCheck.isEnabled = false
+        binding.btnUpdateInstall.isEnabled = false
+        Thread {
+            val dir = File(cacheDir, "update").apply { mkdirs() }
+            val f = Update.download(info.apkUrl, dir, "LiteBoot-${info.version}.apk",
+                object : Update.Progress {
+                    override fun onProgress(done: Long, total: Long) {
+                        val mb = done / 1048576.0
+                        val pct = if (total > 0) (done * 100 / total).toInt() else -1
+                        runOnUiThread {
+                            binding.verStatus.text = if (pct >= 0)
+                                "正在下载 v${info.version}：$pct%（${"%.1f".format(mb)} MB）"
+                            else
+                                "正在下载 v${info.version}：${"%.1f".format(mb)} MB"
+                        }
+                    }
+                })
+            runOnUiThread {
+                updateBusy = false
+                binding.btnUpdateCheck.isEnabled = true
+                binding.btnUpdateInstall.isEnabled = true
+                if (f == null) {
+                    binding.verStatus.text = "下载失败，请重试或到 GitHub 发布页手动下载。"
+                    toast("下载失败")
+                } else {
+                    binding.verStatus.text =
+                        "已下载 ${"%.1f".format(f.length() / 1048576.0)} MB，正在调起安装。"
+                    LogStore.log("新版本 v${info.version} 已下载（${f.length() / 1048576} MB）")
+                    if (sameSignature(f)) {
+                        launchInstaller(f)
+                    } else {
+                        binding.verStatus.text =
+                            "下载完成，但签名与已装版本不一致，系统不允许覆盖安装。"
+                        showSignatureMismatch(f, info.version)
+                    }
+                }
+            }
+        }.start()
+    }
+
+    private fun launchInstaller(f: File) {
+        try {
+            val uri = androidx.core.content.FileProvider.getUriForFile(
+                this, "$packageName.updates", f
+            )
+            startActivity(
+                Intent(Intent.ACTION_VIEW).apply {
+                    setDataAndType(uri, "application/vnd.android.package-archive")
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+            )
+        } catch (e: Exception) {
+            binding.verStatus.text = "无法调起安装：${e.message}"
+        }
+    }
+
+    private fun openUrl(url: String) {
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url)))
+        } catch (_: Exception) {
+            toast("没有可用的浏览器")
+        }
+    }
+
+    /** 下载的 APK 与已装包的签名是否一致；不一致时系统会拒绝覆盖安装。 */
+    private fun sameSignature(f: File): Boolean = try {
+        val pm = packageManager
+        @Suppress("DEPRECATION")
+        val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P)
+            PackageManager.GET_SIGNING_CERTIFICATES
+        else PackageManager.GET_SIGNATURES
+        val arch = pm.getPackageArchiveInfo(f.absolutePath, flags)
+        val installed = pm.getPackageInfo(packageName, flags)
+
+        fun certs(pi: android.content.pm.PackageInfo?): Set<String> {
+            if (pi == null) return emptySet()
+            val arr = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                @Suppress("DEPRECATION")
+                pi.signingInfo?.apkContentsSigners
+            } else {
+                @Suppress("DEPRECATION")
+                pi.signatures
+            } ?: return emptySet()
+            return arr.map { sig ->
+                val md = java.security.MessageDigest.getInstance("SHA-256")
+                md.digest(sig.toByteArray()).joinToString("") { "%02x".format(it) }
+            }.toSet()
+        }
+
+        val a = certs(arch)
+        a.isNotEmpty() && a == certs(installed)
+    } catch (_: Exception) {
+        false
+    }
+
+    private fun showSignatureMismatch(f: File, version: String) {
+        LogStore.log("新版本 v$version 签名与已装包不一致，无法覆盖安装")
+        AlertDialog.Builder(this)
+            .setTitle("签名不一致，无法直接升级")
+            .setMessage(
+                "新版本用的是正式签名，当前安装的是调试签名，Android 不允许覆盖安装。\n\n" +
+                    "可以把安装包导出到 Download，卸载旧版本后再从文件管理器安装。\n" +
+                    "卸载会清掉应用数据，files/images 里已导入的镜像需要重新导入。"
+            )
+            .setPositiveButton("导出到 Download") { _, _ -> exportApk(f, version) }
+            .setNegativeButton("取消", null)
+            .show()
+    }
+
+    private fun exportApk(f: File, version: String) {
+        try {
+            val name = "LiteBoot-$version.apk"
+            val where = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val cv = android.content.ContentValues().apply {
+                    put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, name)
+                    put(android.provider.MediaStore.MediaColumns.MIME_TYPE,
+                        "application/vnd.android.package-archive")
+                    put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, "Download")
+                }
+                val uri = contentResolver.insert(
+                    android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv
+                ) ?: throw IllegalStateException("无法创建下载文件")
+                contentResolver.openOutputStream(uri)?.use { out ->
+                    f.inputStream().use { it.copyTo(out) }
+                } ?: throw IllegalStateException("无法写入下载文件")
+                "Download/$name"
+            } else {
+                @Suppress("DEPRECATION")
+                val dir = android.os.Environment.getExternalStoragePublicDirectory(
+                    android.os.Environment.DIRECTORY_DOWNLOADS
+                )
+                val dst = File(dir, name)
+                f.copyTo(dst, overwrite = true)
+                dst.absolutePath
+            }
+            binding.verStatus.text = "安装包已导出到 $where，卸载旧版本后从文件管理器安装即可。"
+            toast("已导出到 $where")
+        } catch (e: Exception) {
+            binding.verStatus.text = "导出失败：${e.message}"
+        }
     }
 
     private fun appVersionCode(): Long = try {
