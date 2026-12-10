@@ -20,8 +20,8 @@ android {
         applicationId = "com.liteboot.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 10
-        versionName = "1.2.7"
+        versionCode = 11
+        versionName = "1.2.8"
     }
 
     signingConfigs {
@@ -31,6 +31,11 @@ android {
                 storePassword = ksProps.getProperty("storePassword")
                 keyAlias = ksProps.getProperty("keyAlias")
                 keyPassword = ksProps.getProperty("keyPassword")
+                // 部分第三方安装器/商店校验只认 META-INF 里的 JAR 签名，
+                // 只有 v2/v3 时会误报「缺少签名」，这里把 v1 一起打上。
+                enableV1Signing = true
+                enableV2Signing = true
+                enableV3Signing = true
             }
         }
     }
