@@ -293,7 +293,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        applyTheme(false)
+        applyTheme()
         super.onCreate(savedInstanceState)
         // 调试用：--ez wake true 时点亮屏幕并越过锁屏，便于 adb 截图
         if (intent?.getBooleanExtra("wake", false) == true) {
@@ -398,6 +398,9 @@ class MainActivity : AppCompatActivity() {
         }
         binding.exportLogBtn.setOnClickListener { exportLogFile() }
         selectTab(TAB_STATUS)
+        // 桌面图标跟随主题：首次启动 / 重装后补一次。等首帧画完再改，
+        // 不和 Activity 重建抢时序（以前每个 onCreate 里同步改，切主题偶发闪退）
+        binding.root.post { syncLauncherIcon(currentThemeKey()) }
         // 通知栏点进来 / 调试：--ez clients true 直接打开客户端页
         if (intent?.getBooleanExtra("openClients", false) == true ||
             intent?.getBooleanExtra("clients", false) == true
@@ -1366,23 +1369,18 @@ class MainActivity : AppCompatActivity() {
     }
 
     /**
-     * 应用主题。必须在 super.onCreate / setContentView 之前调用。
-     * 夜间主题同时把 AppCompat 切到 night mode，让 values-night 的色板生效。
+     * 应用主题。必须在 super.onCreate / setContentView 之前调用，只挑 style。
+     *
+     * 这里刻意不碰 AppCompatDelegate（夜间模式在 LiteBootApp 里设过），
+     * 否则切换主题时「页面自己 recreate」和「AppCompat 因夜间模式变化再 recreate」
+     * 会叠在一起，偶发闪退。
      */
-    private fun applyTheme(recreateOnChange: Boolean) {
+    private fun applyTheme() {
         val key = currentThemeKey()
         val night = when (key) {
             THEME_NIGHT -> true
             THEME_SYSTEM -> systemInNight()
             else -> false
-        }
-        val mode = when (key) {
-            THEME_NIGHT -> androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_YES
-            THEME_SYSTEM -> androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM
-            else -> androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_NO
-        }
-        if (androidx.appcompat.app.AppCompatDelegate.getDefaultNightMode() != mode) {
-            androidx.appcompat.app.AppCompatDelegate.setDefaultNightMode(mode)
         }
         setTheme(
             when (key) {
@@ -1392,8 +1390,22 @@ class MainActivity : AppCompatActivity() {
                 else -> R.style.Theme_PxePhone
             }
         )
-        if (recreateOnChange) recreate()
-        syncLauncherIcon(key)
+    }
+
+    /**
+     * 安全重建页面：避开弹窗 dismiss 的同一帧、以及已经在退出 / 已销毁的状态，
+     * 避免「Activity 正在重建又被要求重建」这类偶发闪退。
+     */
+    private fun recreateSafely() {
+        if (isFinishing || isDestroyed) return
+        window.decorView.post {
+            if (isFinishing || isDestroyed) return@post
+            try {
+                recreate()
+            } catch (e: Throwable) {
+                LogStore.log("页面重建失败：${e.javaClass.simpleName}: ${e.message}")
+            }
+        }
     }
 
     /**
@@ -1432,7 +1444,11 @@ class MainActivity : AppCompatActivity() {
         (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
             android.content.res.Configuration.UI_MODE_NIGHT_YES
 
+    /** 主题选择弹窗：同一个页面里只允许存在一个，避免连点叠出多层弹窗。 */
+    private var themeDialog: AlertDialog? = null
+
     private fun showThemePicker() {
+        if (themeDialog?.isShowing == true) return
         val keys = arrayOf(THEME_GLASS, THEME_DAY, THEME_NIGHT, THEME_SYSTEM)
         val labels = arrayOf(
             "${getString(R.string.theme_glass)}（半透明卡片 + 渐变底）",
@@ -1445,12 +1461,26 @@ class MainActivity : AppCompatActivity() {
             .setTitle(R.string.theme_pick_title)
             .setSingleChoiceItems(labels, cur) { d, which ->
                 val key = keys[which]
+                if (key == currentThemeKey()) {
+                    d.dismiss()
+                    return@setSingleChoiceItems
+                }
                 uiPrefs().edit().putString(KEY_THEME, key).apply()
                 LogStore.log("主题切换为 ${themeLabel(key)}")
                 d.dismiss()
-                recreate()
+                // 先换桌面图标（此刻页面还活着，避免在重建过程中改组件状态）
+                syncLauncherIcon(key)
+                val mode = ThemeMode.nightMode(key)
+                if (androidx.appcompat.app.AppCompatDelegate.getDefaultNightMode() != mode) {
+                    // 夜间模式变化交给 AppCompat 统一重建，不再自己 recreate，避免重建两次
+                    androidx.appcompat.app.AppCompatDelegate.setDefaultNightMode(mode)
+                } else {
+                    recreateSafely()
+                }
             }
             .setNegativeButton("取消", null)
+            .create()
+            .also { themeDialog = it }
             .show()
     }
 
